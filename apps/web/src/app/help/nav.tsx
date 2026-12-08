@@ -25,6 +25,7 @@ export const HELP_PAGES: Array<{ href: string; label: string }> = [
   { href: '/help/passes', label: 'Пропуска' },
   { href: '/help/telegram', label: 'Телеграм' },
   { href: '/help/problems', label: 'Если что-то не так' },
+  { href: '/help/about', label: 'О программе' },
 ];
 
 export function HelpNav({ smartgate, telegram, bundles }: { smartgate: boolean; telegram: boolean; bundles: boolean }) {

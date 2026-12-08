@@ -1,0 +1,11 @@
+На основе CRM от Ostov (https://ostov.dev/).
+
+The original CRM code, including all five bundled modules, is licensed under
+the GNU Affero General Public License, version 3 (see LICENSE).
+Third-party materials remain under their respective licenses.
+
+Additional term under AGPLv3 section 7(b): preserve the author attribution
+above in copies of the material and in the Appropriate Legal Notices of the
+interactive CRM. A user-accessible About page displaying “На основе CRM от
+Ostov” (or a translation crediting Ostov) with a link to https://ostov.dev/
+is sufficient for the interface. Attribution on every screen is not required.
