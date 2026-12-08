@@ -1,0 +1,34 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: crm
+      POSTGRES_PASSWORD: crm
+      POSTGRES_DB: crm
+    ports:
+      # Loopback only: the dev DB is password-only, and this host has no firewall (INPUT ACCEPT).
+      - "127.0.0.1:${CRM_LOCAL_DB_PORT:-5436}:5432"
+    volumes:
+      - crm_pg_data:/var/lib/postgresql/data
+
+  # Acceptance-act photos. S3-compatible on purpose: renting a bucket later is an endpoint change.
+  minio:
+    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: crm
+      MINIO_ROOT_PASSWORD: crm-secret-dev
+    ports:
+      - "127.0.0.1:9100:9000"   # S3 API — loopback only, same reason as the DB
+      - "127.0.0.1:9101:9001"   # web console — loopback only
+    volumes:
+      - crm_minio_data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  crm_pg_data:
+  crm_minio_data:

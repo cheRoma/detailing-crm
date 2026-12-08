@@ -1,0 +1,1692 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  OWNER
+  ADMIN
+  MASTER
+}
+
+enum ClientType {
+  INDIVIDUAL
+  COMPANY
+}
+
+enum LoyaltyMode {
+  BONUS
+  DISCOUNT
+}
+
+enum LoyaltyEntryKind {
+  EARN
+  REVERSE
+  REDEEM
+  CREDIT
+  DEBIT
+}
+
+enum AcceptanceActKind {
+  INTAKE // hand-in: agreed work + defects on arrival
+  ADDENDUM // the composition changed mid-job and needs fresh consent
+  HANDBACK // hand-back: condition when the car is returned
+}
+
+enum InspectionSection {
+  BODY
+  INTERIOR
+}
+
+enum AcceptanceActPolicy {
+  OFF
+  ABOVE_AMOUNT // «в основном это на дорогих работах»
+  ALWAYS // «но в планах это сделать на всех авто»
+}
+
+enum VehicleClass {
+  PASSENGER
+  CROSSOVER
+  SUV
+  PICKUP
+  VAN
+}
+
+enum PostKind {
+  WASH // пост мойки
+  DETAILING // пост детейлинга / стёкол / прочего (общий бак из 6 постов)
+}
+
+enum BookingStatus {
+  REQUEST
+  CONFIRMED
+  ARRIVED
+  NO_SHOW
+  CANCELLED
+}
+
+enum BookingSource {
+  ADMIN
+  SITE
+  TELEGRAM
+  /// The public /zapis page (Yandex Maps button), 24.11.2026.
+  ONLINE
+}
+
+/// What the public /zapis page does with a service: hide it, book it straight into the calendar, or file a request.
+enum OnlineBookingMode {
+  OFF
+  INSTANT
+  REQUEST
+}
+
+enum OrderStatus {
+  NEW
+  IN_PROGRESS
+  READY
+  DELIVERED
+}
+
+enum SettlementType {
+  IMMEDIATE
+  COMPANY_ACCOUNT
+}
+
+enum PaymentMethod {
+  CASH
+  CARD
+  TRANSFER
+  /// Админ договаривается по телефону и присылает ссылку/QR — основной безналичный поток пилота.
+  SBP_QR
+}
+
+enum StockMoveType {
+  IN
+  WRITE_OFF
+  ADJUST
+  INTAKE_CORRECTION
+}
+
+enum InvoiceStatus {
+  DRAFT
+  SENT
+  PAID
+  /// Withdrawn before payment. The client already saw the SENT document, so it is never edited in
+  /// place: it is cancelled and a new one is issued. Its lines go inactive, freeing their orders.
+  CANCELLED
+}
+
+enum PayoutCadence {
+  WEEKLY
+  BIWEEKLY
+  MONTHLY
+}
+
+enum Weekday {
+  MON
+  TUE
+  WED
+  THU
+  FRI
+  SAT
+  SUN
+}
+
+enum SplitRule {
+  EQUAL
+  MAIN_HELPER
+  MANUAL
+}
+
+enum PayrollComponent {
+  COMMISSION_PCT
+  SERVICE_RATE
+  SALARY
+  BONUS
+  ADVANCE
+  PENALTY
+  OUTSOURCE
+}
+
+enum SalaryUnit {
+  PER_PERIOD
+  PER_SHIFT
+}
+
+enum AdjustmentType {
+  BONUS
+  ADVANCE
+  PENALTY
+  OUTSOURCE
+}
+
+enum PayoutStatus {
+  OPEN
+  PAID
+}
+
+enum TaxRegime {
+  PSN_WITH_USN
+  USN_INCOME
+  USN_INCOME_EXPENSE
+  OSN
+}
+
+enum MasterStudioCutKind {
+  PCT // доля студии — процент от стоимости позиции
+  FIXED // доля студии — фиксированная сумма с позиции
+  MASTER_FIXED // мастерам — фиксированная сумма за единицу работы, студии остальное (стекло: 1 500 ₽)
+}
+
+enum OrderExpenseKind {
+  PAY
+  FILM
+  OTHER
+}
+
+/// «Есть / Кончается / Нет» — состояние ВСЕЙ позиции на полке, а не одной бутылки.
+enum ShelfState {
+  ENOUGH
+  LOW
+  OUT
+}
+
+/// SHELF — простой склад (что есть и где), ACCOUNTING — учёт расхода (литры, нормы, себестоимость).
+enum StockMode {
+  SHELF
+  ACCOUNTING
+}
+
+model Org {
+  id               String   @id @default(cuid())
+  name             String
+  slug             String   @unique
+  /// A tax year is a calendar year HERE, not in UTC. A payment at 00:30 on 1 January Moscow time is
+  /// 31 December in UTC — the previous tax year, and it is the previous year's closing number that
+  /// decides whether the next patent is granted. One payment on the wrong side moves the verdict.
+  timezone         String   @default("Europe/Moscow")
+  /// Local date (YYYY-MM-DD, in this org's zone) the low-stock digest was last claimed for.
+  /// Claim-first: the sweep stamps it BEFORE sending, so a restart or a second instance can't double-send.
+  lowStockDigestOn String?  @map("low_stock_digest_on")
+  loyaltyStartedAt DateTime? @map("loyalty_started_at")
+  createdAt        DateTime @default(now())
+
+  /// Issuer requisites for company invoices. All nullable — the owner fills them in gradually;
+  /// an invoice can only move DRAFT→SENT once they're set (enforced where the number is stamped).
+  legalName       String? @map("legal_name")
+  inn             String?
+  kpp             String?
+  /// ОГРН (13 цифр) или ОГРНИП (15) — одно поле, потому что на бумаге это одна строка, а какое из
+  /// двух, решает форма собственности плательщика. Необязательно: счёт выставляется и без него.
+  ogrn            String?
+  legalAddress    String? @map("legal_address")
+  bankName        String? @map("bank_name")
+  bankAccount     String? @map("bank_account")
+  bankBik         String? @map("bank_bik")
+  bankCorrAccount String? @map("bank_corr_account")
+  directorName    String? @map("director_name")
+
+  users                 User[]
+  clients               Client[]
+  vehicles              Vehicle[]
+  posts                 Post[]
+  services              Service[]
+  includedWashTariffs   IncludedWashTariff[]
+  includedWashes        IncludedWash[]
+  materials             Material[]
+  bookings              Booking[]
+  orders                Order[]
+  invoices              Invoice[]
+  payments              Payment[]
+  activityLogs          ActivityLog[]
+  suppliers             Supplier[]
+  supplierLegalEntities SupplierLegalEntity[]
+  supplierPayments      SupplierPayment[]
+  orderItemMasters      OrderItemMaster[]
+  orderExpenses         OrderExpense[]
+  settings              OrgSettings?
+  payrollProfiles       PayrollProfile[]
+  payrollReviews        PayrollReview[]
+  masterRates           MasterRate[]
+  payrollAdjustments    PayrollAdjustment[]
+  payouts               Payout[]
+  branches              Branch[]
+  photos                Photo[]
+  acceptanceActs        AcceptanceAct[]
+  taxProfiles           OrgTaxProfile[]
+  gatePasses            GatePass[]
+  serviceBundles        ServiceBundle[]
+  masterSkills          MasterSkill[]
+  absences              Absence[]
+  idempotencyKeys       IdempotencyKey[]
+  stockCounts           StockCount[]
+  adminShifts           AdminShift[]
+  adminIntakes          AdminIntake[]
+  loyaltyEntries        LoyaltyEntry[]
+
+  @@map("orgs")
+}
+
+/// Append-only history of the tenant's tax regime. NOT `orgId @unique`: the regime changes over time,
+/// and a report for a closed year must be computed with the regime that was in force THEN. Overwriting
+/// one row would silently rewrite last year's tax. Same class of bug as a `@unique` payroll rate.
+///
+/// The income LIMITS are deliberately absent: they are the law, identical for every tenant, and a
+/// report for 2027 must use 2027's limit forever. They live in `src/reports/tax-math.ts`, where a
+/// change to them is a code review with a date on it. See the spec, §6.
+model OrgTaxProfile {
+  id            String    @id @default(cuid())
+  orgId         String    @map("org_id")
+  org           Org       @relation(fields: [orgId], references: [id])
+  regime        TaxRegime
+  /// 6 for «доходы», 15 for «доходы минус расходы». NULL when the regime does not use it.
+  usnRatePct    Decimal?  @map("usn_rate_pct") @db.Decimal(5, 2)
+  effectiveFrom DateTime  @map("effective_from") @db.Date
+
+  @@unique([orgId, effectiveFrom])
+  @@index([orgId, effectiveFrom])
+  @@map("org_tax_profiles")
+}
+
+/// A physical location of the org. Introduced as an ADDITIVE dimension: it scopes operational
+/// rows (posts, bookings, orders) but NOT stock — Material/StockMove stay org-global until the
+/// BranchStock kill-criterion fires (see docs/architecture/2026-07-07-saas-variability-axes.md §8).
+model Branch {
+  id        String   @id @default(cuid())
+  orgId     String   @map("org_id")
+  org       Org      @relation(fields: [orgId], references: [id])
+  name      String
+  address   String?
+  /// Exactly one per org, enforced by a partial unique index (see migration).
+  /// Rows land here whenever multiBranchEnabled is false.
+  isDefault Boolean  @default(false) @map("is_default")
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  posts          Post[]
+  bookings       Booking[]
+  orders         Order[]
+  users          User[]
+  acceptanceActs AcceptanceAct[]
+
+  @@index([orgId, active])
+  @@map("branches")
+}
+
+model User {
+  id               String   @id @default(cuid())
+  orgId            String   @map("org_id")
+  org              Org      @relation(fields: [orgId], references: [id])
+  /// "Home" branch: filters and default assignment only. A master may still work anywhere —
+  /// booking conflict detection stays org-wide on masterId (one person, one place at a time).
+  branchId         String?  @map("branch_id")
+  branch           Branch?  @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  phone            String   @unique
+  passwordHash     String   @map("password_hash")
+  name             String
+  role             Role
+  tgId             String?  @map("tg_id")
+  active           Boolean  @default(true)
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  /// Про человека, не про права. Роль решает, что можно в системе; должность — как его зовут в
+  /// студии («мастер-полировщик», «приёмщик»). Слить их значило бы, что смена должности меняет права.
+  position  String?   @map("position")
+  /// Календарные даты, а не моменты: `@db.Date` намеренно. День рождения, сдвинутый часовым поясом,
+  /// — это день рождения, который студия однажды поздравит не в тот день.
+  birthDate DateTime? @map("birth_date") @db.Date
+  hiredAt   DateTime? @map("hired_at") @db.Date
+  /// Аватарка. FK держит User, как `AcceptanceAct.signatureMediaId` держит подпись: «ровно одна»
+  /// выражается владением ссылкой, а не надеждой, что вторую не загрузят.
+  photoId   String?   @unique @map("photo_id")
+  photo     Photo?    @relation("UserPhoto", fields: [photoId], references: [id], onDelete: SetNull)
+
+  bookings           Booking[]
+  orders             Order[]
+  orderItems         OrderItem[]         @relation("OrderItemMaster")
+  itemParticipations OrderItemMaster[]   @relation("ItemParticipant")
+  orderExpensesPaid  OrderExpense[]      @relation("OrderExpensePayee")
+  orderExpensesMade  OrderExpense[]      @relation("OrderExpenseAuthor")
+  washesPerformed    IncludedWash[]      @relation("WashPerformer")
+  washesRecorded     IncludedWash[]      @relation("WashAuthor")
+  activityLogs       ActivityLog[]
+  payrollProfiles    PayrollProfile[]
+  payrollReviews     PayrollReview[]
+  masterRates        MasterRate[]
+  payrollAdjustments PayrollAdjustment[]
+  payouts            Payout[]
+  skills             MasterSkill[]
+  absences           Absence[]
+  materialsOrdered   Material[]          @relation("MaterialOrderedBy")
+  stockCounts        StockCount[]        @relation("StockCountBy")
+  sessions           AuthSession[]
+  adminShifts        AdminShift[]
+  adminIntakes       AdminIntake[]
+  loyaltyEntries     LoyaltyEntry[]
+  /// Migration-only eligibility for untracked, pre-rollout orders. New hires never inherit them.
+  legacyAdminPool    Boolean   @default(false) @map("legacy_admin_pool")
+  /// Existing shift salaries keep manual counts before this Moscow calendar date.
+  adminShiftsFrom    DateTime? @db.Date @map("admin_shifts_from")
+
+  @@map("users")
+}
+
+/// One signed-in device. A user used to have ONE refresh slot (`users.refresh_token_hash`), so the
+/// phone signing in silently killed the laptop fifteen minutes later — and two requests of the same
+/// browser refreshing at once logged it out too. A row per device, and a refresh token that is not
+/// rotated on use, removes both (20.11.2026, Slava's «Назад выкидывает»).
+///
+/// The token handed out is `<id>.<secret>`; only sha256(secret) is stored. The secret is 32 random
+/// bytes, so a fast hash is enough — argon2 exists for passwords people choose.
+model AuthSession {
+  id         String   @id @default(cuid())
+  userId     String   @map("user_id")
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash  String   @map("token_hash")
+  createdAt  DateTime @default(now()) @map("created_at")
+  /// Sliding idle window: a session unused for 30 days is dead. Bumped on every refresh.
+  lastUsedAt DateTime @default(now()) @map("last_used_at")
+
+  @@index([userId])
+  @@map("auth_sessions")
+}
+
+model Client {
+  id                  String     @id @default(cuid())
+  orgId               String     @map("org_id")
+  org                 Org        @relation(fields: [orgId], references: [id])
+  type                ClientType @default(INDIVIDUAL)
+  loyaltyMode         LoyaltyMode @default(BONUS) @map("loyalty_mode")
+  loyaltyDiscountPct  Int         @default(0) @map("loyalty_discount_pct")
+  fullBonusRedemption Boolean     @default(false) @map("full_bonus_redemption")
+  loyaltyEntries      LoyaltyEntry[]
+  name                String
+  phone               String?
+  tgChatId            String?    @map("tg_chat_id")
+  companyInn          String?    @map("company_inn")
+  /// Buyer requisites for company invoices — nullable, filled in gradually alongside companyInn.
+  /// Field names match their columns (company_*) rather than mirroring Org.legalName: companyInn
+  /// already breaks that symmetry, so consistency within Client wins.
+  companyLegalName    String?    @map("company_legal_name")
+  companyKpp          String?    @map("company_kpp")
+  companyLegalAddress String?    @map("company_legal_address")
+  contactPerson       String?    @map("contact_person")
+  source              String?
+  notes               String?
+  createdAt           DateTime   @default(now()) @map("created_at")
+
+  vehicles Vehicle[]
+  bookings Booking[]
+  orders   Order[]
+  invoices Invoice[]
+
+  // A phone identifies a client within an org — no duplicates (NULL phones stay allowed: Postgres
+  // treats NULLs as distinct). Doubles as the phone-lookup index. Duplicate insert → P2002 → 409.
+  @@unique([orgId, phone])
+  @@map("clients")
+}
+
+model Vehicle {
+  id              String       @id @default(cuid())
+  orgId           String       @map("org_id")
+  org             Org          @relation(fields: [orgId], references: [id])
+  clientId        String       @map("client_id")
+  client          Client       @relation(fields: [clientId], references: [id])
+  make            String
+  /// Optional: at the counter the make is often all anyone knows («приеду на Тойоте»). A car with no
+  /// make at all is not a car — that case is a booking with no vehicle (`Booking.vehicleId` null).
+  /// Everything that PRINTS a car goes through `vehicleTitle()`, or it would print «Toyota null».
+  model           String?
+  plate           String?
+  /// Lookup form of `plate`: uppercase, punctuation stripped, Cyrillic homoglyphs folded to Latin.
+  /// Not unique — the same number can belong to different cars over time. See src/vehicles/plate.ts.
+  plateNormalized String?      @map("plate_normalized")
+  vin             String?
+  year            Int?
+  color           String?
+  notes           String?
+  vehicleClass    VehicleClass @default(PASSENGER) @map("vehicle_class")
+  createdAt       DateTime     @default(now()) @map("created_at")
+
+  bookings       Booking[]
+  orders         Order[]
+  acceptanceActs AcceptanceAct[]
+
+  @@index([orgId, plateNormalized])
+  @@map("vehicles")
+}
+
+model Post {
+  id       String  @id @default(cuid())
+  orgId    String  @map("org_id")
+  org      Org     @relation(fields: [orgId], references: [id])
+  branchId String? @map("branch_id")
+  branch   Branch? @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  name     String
+  active   Boolean @default(true)
+
+  /// Тип поста: WASH (мойка) или DETAILING (детейлинг/стекло/прочее). Бэкфилл по имени.
+  kind PostKind @default(DETAILING) @map("kind")
+
+  bookings Booking[]
+
+  @@index([orgId, branchId])
+  @@map("posts")
+}
+
+model Service {
+  id          String  @id @default(cuid())
+  orgId       String  @map("org_id")
+  org         Org     @relation(fields: [orgId], references: [id])
+  name        String
+  category    String?
+  durationMin Int     @map("duration_min")
+  active      Boolean @default(true)
+
+  /// Порядок в списках выбора услуги. NULL ⇒ «не принципиально»: такая услуга идёт ПОСЛЕ всех
+  /// пронумерованных, по алфавиту. Не `Int @default(0)` намеренно — ноль означал бы «первая», и
+  /// каждая новая услуга молча вставала бы в начало списка вперёд названных студией.
+  /// Нумерация сквозная, шагом 10: вставить услугу между двумя можно, не перенумеровывая остальные.
+  sortOrder Int? @map("sort_order")
+
+  /// На пост какого типа идёт услуга. Бэкфилл: категория «Мойка авто» → WASH, иначе DETAILING.
+  postKind PostKind @default(DETAILING) @map("post_kind")
+
+  /// Сколько с этой услуги забирает студия; остаток делится между мастерами по их долям.
+  /// PCT: процент от цены×кол-ва. FIXED: фикс-сумма (клампится в стоимость позиции).
+  masterStudioCutKind    MasterStudioCutKind @map("master_studio_cut_kind")
+  masterStudioCutValue   Decimal             @map("master_studio_cut_value") @db.Decimal(12, 2)
+  workWarrantyMonths     Int?                @map("work_warranty_months")
+  materialWarrantyMonths Int?                @map("material_warranty_months")
+
+  inspectionSections  InspectionSection[] @map("inspection_sections")
+  requiresDeliveryAct Boolean             @default(false) @map("requires_delivery_act")
+  /// The owner explicitly designates the primary services that include both wash stages.
+  includesWrapWashes  Boolean             @default(false) @map("includes_wrap_washes")
+
+  /// Витрина Mini App. Аддитивно и опционально — старые услуги без них рендерятся текстом.
+  showcaseDescription String?  @map("showcase_description")
+  showcaseImageKey    String?  @map("showcase_image_key")
+  /// Ориентир цены для витрины. priceFrom есть ⇒ «от N ₽»; иначе priceNote («расчёт после осмотра»).
+  /// Это НЕ prices[] (те — по классам кузова для заказа); витрина показывает вход, а не расчёт.
+  showcasePriceFrom   Decimal? @map("showcase_price_from") @db.Decimal(12, 2)
+  showcasePriceNote   String?  @map("showcase_price_note")
+  showcasePopular     Boolean  @default(false) @map("showcase_popular")
+
+  /// Open-price service: no per-class matrix. The real amount is typed by a human at booking/order.
+  /// `priceFrom` is an indicative «от N» hint only (not a floor, decoupled from VehicleClass). When
+  /// `openPrice` is true, `prices[]` is empty and ignored. See spec 2026-07-24-open-price-services.
+  openPrice Boolean  @default(false) @map("open_price")
+  /// Public /zapis page behaviour (spec 2026-11-24-zapis-online-booking). OFF until the studio switches it on.
+  onlineBooking OnlineBookingMode @default(OFF) @map("online_booking")
+  priceFrom Decimal? @map("price_from") @db.Decimal(12, 2)
+
+  /// The FIRST `@updatedAt` in this schema, and it is not bookkeeping — it is a guard.
+  ///
+  /// `PATCH /services/:id` REPLACES the whole price set (deleteMany + create), because «убрать цену для
+  /// внедорожника» has to be expressible. That makes an edit built on a stale read able to DELETE work
+  /// nobody meant to touch: admin A opens the sheet, admin B adds an SUV price, A changes the small-car
+  /// price and saves — and B's price is gone. Silently. A vanished price is a class of car the studio
+  /// can no longer take, which is the exact failure the price screen exists to prevent.
+  ///
+  /// So the screen sends the version it read, and the API refuses (409) if the service has moved since.
+  /// Last-write-wins is fine for a scalar field somebody was looking at; it is not fine for a SET, where
+  /// the loser's data is not overwritten but erased.
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  prices        ServicePrice[]
+  norms         ServiceMaterial[]
+  orderItems    OrderItem[]
+  bundleItems   ServiceBundleItem[]
+  bookingPrices BookingServicePrice[]
+  masterSkills  MasterSkill[]
+  includedWashTariffs IncludedWashTariff[]
+  performedWashes     IncludedWash[] @relation("WashService")
+  qualifyingWashes    IncludedWash[] @relation("QualifyingService")
+
+  @@map("services")
+}
+
+enum IncludedWashStage {
+  INTAKE
+  HANDBACK
+}
+
+/// No row means the stage has not been configured. Prices stay in ServicePrice.
+model IncludedWashTariff {
+  orgId     String            @map("org_id")
+  stage     IncludedWashStage
+  serviceId String            @map("service_id")
+  org       Org               @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  service   Service           @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  @@id([orgId, stage])
+  @@index([serviceId])
+  @@map("included_wash_tariffs")
+}
+
+/// An internal work fact. The catalogue selection can change; the service and class price used cannot.
+model IncludedWash {
+  orderId             String            @map("order_id")
+  stage               IncludedWashStage
+  orgId               String            @map("org_id")
+  washServiceId       String            @map("wash_service_id")
+  qualifyingServiceId String            @map("qualifying_service_id")
+  masterId            String            @map("master_id")
+  actorId             String            @map("actor_id")
+  performedAt         DateTime          @map("performed_at")
+  vehicleClass        VehicleClass      @map("vehicle_class")
+  price               Decimal           @db.Decimal(12, 2)
+  org                 Org               @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  order               Order             @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  washService         Service           @relation("WashService", fields: [washServiceId], references: [id], onDelete: Restrict)
+  qualifyingService   Service           @relation("QualifyingService", fields: [qualifyingServiceId], references: [id], onDelete: Restrict)
+  master              User              @relation("WashPerformer", fields: [masterId], references: [id], onDelete: Restrict)
+  actor               User              @relation("WashAuthor", fields: [actorId], references: [id], onDelete: Restrict)
+  paySnapshot         IncludedWashPay?
+
+  @@id([orderId, stage])
+  @@map("included_washes")
+}
+
+/// The work fact is immutable before handback too. Its payroll terms are written once, at delivery.
+model IncludedWashPay {
+  orderId              String              @map("order_id")
+  stage                IncludedWashStage
+  masterStudioCutKind  MasterStudioCutKind @map("master_studio_cut_kind")
+  masterStudioCutValue Decimal             @map("master_studio_cut_value") @db.Decimal(12, 2)
+  personalPercent      Decimal?            @map("personal_percent") @db.Decimal(5, 2)
+  wash                 IncludedWash        @relation(fields: [orderId, stage], references: [orderId, stage], onDelete: Restrict)
+
+  @@id([orderId, stage])
+  @@map("included_wash_pay")
+}
+
+model ServicePrice {
+  id           String       @id @default(cuid())
+  serviceId    String       @map("service_id")
+  service      Service      @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  vehicleClass VehicleClass @map("vehicle_class")
+  price        Decimal      @db.Decimal(12, 2)
+
+  @@unique([serviceId, vehicleClass])
+  @@map("service_prices")
+}
+
+/// Typed «open price» for one service on one booking. Present ONLY for open-price lines whose amount
+/// the admin actually entered; a missing row means «цена по осмотру». Fixed-price services never appear
+/// here (their price is ServicePrice-by-class). Additive: the `Booking.services` M2M is untouched.
+model BookingServicePrice {
+  id        String  @id @default(cuid())
+  bookingId String  @map("booking_id")
+  booking   Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  serviceId String  @map("service_id")
+  service   Service @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  price     Decimal @db.Decimal(12, 2)
+
+  @@unique([bookingId, serviceId])
+  @@map("booking_service_prices")
+}
+
+model Material {
+  id       String  @id @default(cuid())
+  orgId    String  @map("org_id")
+  org      Org     @relation(fields: [orgId], references: [id])
+  name     String
+  /// The CONSUMPTION unit — how the stuff is spent: «л», «мл», «шт». Stock and write-offs live here.
+  unit     String
+  stockQty Decimal @default(0) @map("stock_qty") @db.Decimal(12, 3)
+  avgCost  Decimal @default(0) @map("avg_cost") @db.Decimal(12, 2)
+  minQty   Decimal @default(0) @map("min_qty") @db.Decimal(12, 3)
+
+  /// The PACK, and why it exists: on the shelf a person counts bottles, but the polisher spends litres.
+  /// Count in one and you lie in the other — «5» means five litres to the system and five bottles to the
+  /// man holding them, and if the bottle is 250 ml those are not the same number.
+  ///
+  /// `packSize` is how many CONSUMPTION units are in one pack (a 1 l bottle ⇒ 1; a 250 ml one ⇒ 0.25),
+  /// `packUnit` is what to call it out loud («бутылка», «канистра»). Intake and stock-takes are entered
+  /// in packs and converted here; stock and write-offs stay in consumption units.
+  ///
+  /// Both null ⇒ the material is simply counted in its own unit (a microfibre cloth is a cloth), which
+  /// is exactly how every existing row behaves — hence nullable, and no backfill.
+  packSize Decimal? @map("pack_size") @db.Decimal(12, 3)
+  packUnit String?  @map("pack_unit")
+
+  /// The barcode on the bottle — and it RECOGNISES, it does not describe.
+  ///
+  /// There is no open product database in Russia, so a scan yields a number and nothing else: no name,
+  /// no volume, no price. The first bottle of each kind is therefore still typed in by hand. What the
+  /// code buys is every bottle after it: point the phone, and the shelf knows which of forty materials
+  /// this is — which turns a stock-take from an hour of squinting at a list into forty beeps.
+  ///
+  /// Nullable, because plenty of things on a detailing shelf have no barcode at all (microfibre sold
+  /// loose, decanted chemistry). Unique per ORG, not globally: two studios may stock the same shampoo.
+  barcode String?
+
+  active            Boolean   @default(true)
+  defaultSupplierId String?   @map("default_supplier_id")
+  defaultSupplier   Supplier? @relation(fields: [defaultSupplierId], references: [id])
+
+  /// Склад «Полка» (спека 2026-09-29). Состояние всей позиции; переходы — только через `materials/shelf.ts`.
+  shelfState  ShelfState @default(ENOUGH) @map("shelf_state")
+  /// Где лежит: «1», «3», «шкаф у мойки». Текст, а не номер — подписи полок не наше решение.
+  shelf       String?
+  /// Про тару: «бутылка 1 л, перелито».
+  shelfNote   String?    @map("shelf_note")
+  /// Фото бутылки — по схеме `User.photoId`. Читают все роли организации (см. `PhotosService.bytesFor`).
+  photoId     String?    @unique @map("photo_id")
+  photo       Photo?     @relation("MaterialPhoto", fields: [photoId], references: [id], onDelete: SetNull)
+  /// «Заказано»: когда и кем. Пара — или обе, или ни одной (CHECK `materials_ordered_pair`).
+  orderedAt   DateTime?  @map("ordered_at")
+  orderedById String?    @map("ordered_by_id")
+  orderedBy   User?      @relation("MaterialOrderedBy", fields: [orderedById], references: [id], onDelete: Restrict)
+
+  norms          ServiceMaterial[]
+  stockMoves     StockMove[]
+  orderMaterials OrderMaterial[]
+  countLines     StockCountLine[]
+
+  /// One code, one material — within a studio. Two rows sharing a barcode would make the scan ambiguous
+  /// exactly when it matters (a stock-take, at speed), and «которую из двух?» is not a question a phone
+  /// pointed at a bottle can answer. Postgres does not consider NULLs equal, so the unscanned rows —
+  /// microfibre, decanted chemistry — coexist freely.
+  @@unique([orgId, barcode])
+  @@map("materials")
+}
+
+model ServiceMaterial {
+  id         String   @id @default(cuid())
+  serviceId  String   @map("service_id")
+  service    Service  @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  materialId String   @map("material_id")
+  material   Material @relation(fields: [materialId], references: [id], onDelete: Cascade)
+  qtyNorm    Decimal  @map("qty_norm") @db.Decimal(12, 3)
+
+  @@unique([serviceId, materialId])
+  @@map("service_materials")
+}
+
+model Booking {
+  adminIntake AdminIntake?
+  id            String        @id @default(cuid())
+  orgId         String        @map("org_id")
+  org           Org           @relation(fields: [orgId], references: [id])
+  branchId      String?       @map("branch_id")
+  branch        Branch?       @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  clientId      String?       @map("client_id")
+  client        Client?       @relation(fields: [clientId], references: [id])
+  vehicleId     String?       @map("vehicle_id")
+  vehicle       Vehicle?      @relation(fields: [vehicleId], references: [id])
+  postId        String?       @map("post_id")
+  post          Post?         @relation(fields: [postId], references: [id])
+  masterId      String?       @map("master_id")
+  master        User?         @relation(fields: [masterId], references: [id])
+  startsAt      DateTime?     @map("starts_at")
+  endsAt        DateTime?     @map("ends_at")
+  /// Конец поставлен РУКАМИ: админ растянул карточку в календаре, потому что работа заняла не
+  /// столько, сколько обещал прайс. Пока флаг стоит, правка состава услуг конец не трогает, а перенос
+  /// записи сдвигает его вместе с началом — иначе перетаскивание молча вернуло бы прайсовую длину.
+  endsAtManual  Boolean       @default(false) @map("ends_at_manual")
+  status        BookingStatus @default(REQUEST)
+  /// Status immediately before cancellation. Historical cancellations have no reliable value.
+  cancelledFrom BookingStatus? @map("cancelled_from")
+  source        BookingSource @default(ADMIN)
+  // Raw request payload from site/telegram before admin confirms (name, phone, wishes).
+  requestNote   String?       @map("request_note")
+  // The Telegram chat a request came from. The bot's spam guard counts by THIS, not by the client:
+  // a guest files without a Client row at all, so counting through client.tgChatId made guest
+  // requests invisible to the limit and one chat could flood the inbox.
+  requestChatId String?       @map("request_chat_id")
+  /// Заметка к визиту («диски не мыть — привезёт снятыми»). Внутренняя: в акт, в печать и в
+  /// сообщения клиенту не попадает. Для заказа, открытого из брони, ЭТО поле — единственная правда;
+  /// Order.comment остаётся домом только для заказа, созданного без брони (walk-in).
+  comment       String?
+  serviceIds    String[]      @map("service_ids")
+  /// Денормализованный тип брони: WASH, если ВСЕ услуги WASH, иначе DETAILING. Считается из услуг при
+  /// записи; по нему считается ёмкость пула (без джойна услуг на каждый запрос доступности). Бэкфилл.
+  kind          PostKind      @default(DETAILING) @map("kind")
+  createdAt     DateTime      @default(now()) @map("created_at")
+  orderId       String?       @map("order_id")
+  order         Order?        @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  orderItems    OrderItem[]
+
+  gatePasses GatePass[]
+  openPrices BookingServicePrice[]
+
+  @@index([orderId])
+  @@index([orgId, startsAt])
+  @@index([orgId, kind, startsAt])
+  @@index([orgId, branchId, startsAt])
+  // Serves the bot's per-chat open-request count on every /start.
+  @@index([orgId, requestChatId, status])
+  // The reminder cron sweeps across all orgs by status + time (no orgId), so the orgId-leading
+  // indexes above don't serve it; this one lets it find due bookings without a table scan.
+  @@index([status, startsAt])
+  @@map("bookings")
+}
+
+model Order {
+  adminIntake AdminIntake?
+  id             String         @id @default(cuid())
+  orgId          String         @map("org_id")
+  org            Org            @relation(fields: [orgId], references: [id])
+  branchId       String?        @map("branch_id")
+  branch         Branch?        @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  bookings       Booking[]
+  clientId       String         @map("client_id")
+  client         Client         @relation(fields: [clientId], references: [id])
+  vehicleId      String         @map("vehicle_id")
+  vehicle        Vehicle        @relation(fields: [vehicleId], references: [id])
+  /// КЛАСС, ПО КОТОРОМУ ПОСЧИТАН ЭТОТ ЗАКАЗ. Не «текущий класс машины» — снимок на момент расчёта.
+  ///
+  /// Без него правка класса машины расходилась с ценами заказа молча: цена строки — снимок, а класс
+  /// читался у машины заново в трёх местах, поэтому дописанная услуга считалась бы по новому классу,
+  /// а старые строки остались бы по старому. Один заказ, два прайса, ни одного предупреждения.
+  /// Тот же закон, что у `PayrollProfile` и `OrgTaxProfile`: денежный конфиг есть снимок.
+  vehicleClass   VehicleClass   @map("vehicle_class")
+  masterId       String?        @map("master_id")
+  master         User?          @relation(fields: [masterId], references: [id])
+  status         OrderStatus    @default(NEW)
+  settlement     SettlementType @default(IMMEDIATE)
+  discountAmount Decimal        @default(0) @map("discount_amount") @db.Decimal(12, 2)
+  /// Before the first debt discount, preserve the terms used by acts at hand-back.
+  discountAtDelivery Decimal?   @map("discount_at_delivery") @db.Decimal(12, 2)
+  discountPct    Int?           @map("discount_pct")
+  /// An admin chose this one-off percent; its first growth above the counter threshold needs a reason.
+  discountPctNeedsApproval Boolean @default(false) @map("discount_pct_needs_approval")
+  loyaltyMode    LoyaltyMode?   @map("loyalty_mode")
+  bonusRedeemed  Decimal        @default(0) @map("bonus_redeemed") @db.Decimal(12, 2)
+  loyaltyEntries LoyaltyEntry[]
+  comment        String?
+  photos         String[]       @default([])
+  createdAt      DateTime       @default(now()) @map("created_at")
+  deliveredAt    DateTime?      @map("delivered_at")
+
+  items              OrderItem[]
+  includedWashes     IncludedWash[]
+  materials          OrderMaterial[]
+  payments           Payment[]
+  expenses           OrderExpense[]
+  stockMoves         StockMove[]
+  invoiceLines       InvoiceLine[]
+  payrollAdjustments PayrollAdjustment[]
+
+  photoFiles     Photo[]
+  acceptanceActs AcceptanceAct[]
+
+  @@unique([id, clientId])
+  @@index([orgId, status])
+  @@index([orgId, status, deliveredAt])
+  @@index([orgId, branchId])
+  @@map("orders")
+}
+
+/// An initial EARN or CREDIT opens a dated lot. Later changes point to that lot.
+/// Splitting one redemption across several lots preserves its single public operationId.
+model LoyaltyEntry {
+  id          BigInt           @id @default(autoincrement())
+  operationId String           @default(cuid()) @map("operation_id")
+  orgId       String           @map("org_id")
+  org         Org              @relation(fields: [orgId], references: [id], onDelete: Restrict)
+  clientId    String           @map("client_id")
+  client      Client           @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  orderId     String?          @map("order_id")
+  order       Order?           @relation(fields: [orderId, clientId], references: [id, clientId], onDelete: Restrict, onUpdate: Restrict)
+  actorId     String?          @map("actor_id")
+  actor       User?            @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  grantId     BigInt?          @map("grant_id")
+  grant       LoyaltyEntry?    @relation("GrantAllocations", fields: [grantId, clientId], references: [id, clientId], onDelete: Restrict, onUpdate: Restrict)
+  allocations LoyaltyEntry[]   @relation("GrantAllocations")
+  kind        LoyaltyEntryKind
+  amount      Decimal          @db.Decimal(12, 2)
+  reason      String?
+  expiresOn   DateTime?        @map("expires_on") @db.Date
+  createdAt   DateTime         @map("created_at") @db.Timestamp(3)
+
+  @@unique([id, clientId])
+  @@index([orgId, clientId, id])
+  @@index([orderId])
+  @@index([grantId])
+  @@map("loyalty_entries")
+}
+
+model AdminShift {
+  orgId   String   @map("org_id")
+  org     Org      @relation(fields: [orgId], references: [id])
+  day     DateTime @db.Date
+  adminId String   @map("admin_id")
+  admin   User     @relation(fields: [adminId], references: [id], onDelete: Restrict)
+
+  @@id([orgId, day])
+  @@map("admin_shifts")
+}
+
+/// Snapshot at arrival (survives deferred order creation) or order opening. Exactly one parent.
+/// No order snapshot = legacy pool. A snapshot with no admin = explicitly unattributed.
+model AdminIntake {
+  id        String   @id @default(cuid())
+  orgId     String   @map("org_id")
+  org       Org      @relation(fields: [orgId], references: [id])
+  bookingId String?  @unique @map("booking_id")
+  booking   Booking? @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  orderId   String?  @unique @map("order_id")
+  order     Order?   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  adminId   String?  @map("admin_id")
+  admin     User?    @relation(fields: [adminId], references: [id], onDelete: Restrict)
+
+  @@map("admin_intakes")
+}
+
+model OrderItem {
+  id                    String            @id @default(cuid())
+  orderId               String            @map("order_id")
+  order                 Order             @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  serviceId             String            @map("service_id")
+  service               Service           @relation(fields: [serviceId], references: [id])
+  masterId              String?           @map("master_id")
+  master                User?             @relation("OrderItemMaster", fields: [masterId], references: [id])
+  masters               OrderItemMaster[]
+  payrollExclusions     PayrollReview[]
+  // Price snapshot at order time; editable by admin.
+  price                 Decimal           @db.Decimal(12, 2)
+  qty                   Int               @default(1)
+  /// Сумму этой строки назвал ЧЕЛОВЕК (услуга с открытой ценой), а не прайс по классу.
+  ///
+  /// Снимок, а не чтение `Service.openPrice`: флаг услуги изменяемый, а цена строки застыла. Услугу
+  /// переключили на фиксированную цену — и пересчёт по классу затёр бы названную сумму ценой из
+  /// матрицы. Цена и признак того, откуда она взялась, обязаны храниться вместе.
+  openPrice             Boolean           @default(false) @map("open_price")
+  /// Warranty snapshot, stamped from the service's terms at DELIVERY (never before: the clock starts
+  /// when the customer drives away). Changing a service's terms tomorrow must not silently re-cover
+  /// or un-cover a car handed back last year.
+  workWarrantyUntil     DateTime?         @map("work_warranty_until")
+  materialWarrantyUntil DateTime?         @map("material_warranty_until")
+
+  /// Доля студии, замороженная в момент выдачи — правка услуги потом не двигает выданный payroll.
+  masterStudioCutKind  MasterStudioCutKind? @map("master_studio_cut_kind")
+  masterStudioCutValue Decimal?             @map("master_studio_cut_value") @db.Decimal(12, 2)
+
+  /// Комплекс: строки одного комплекса в заказе делят один bundleGroupId; bundleName — снимок названия
+  /// для отображения (клиенту акт сворачивает группу в одну строку). null ⇒ обычная (внекомплексная) строка.
+  bundleGroupId String? @map("bundle_group_id")
+  bundleName    String? @map("bundle_name")
+
+  /// Из какого комплекса пришла строка. `bundleName` — снимок ИМЕНИ для показа, по нему нельзя найти
+  /// прайс: у комплекса цены свои (`ServiceBundleItemPrice`), и они отличаются от обычных — в этом
+  /// весь смысл комплекса. Без ссылки пересчитать строку комплекса под другой класс было бы нечем.
+  bundleId String?        @map("bundle_id")
+  bundle   ServiceBundle? @relation(fields: [bundleId], references: [id])
+
+  /// Из какой записи визита пришла строка — по ней плитка записи показывает «свою» работу. NULL — строка
+  /// дописана в карточке заказа или запись удалена; такие строки показывает первая запись заказа.
+  bookingId String?  @map("booking_id")
+  booking   Booking? @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+
+  // Masters list their orders via an EXISTS on item master_id — index it.
+  @@index([masterId])
+  @@index([bookingId])
+  @@map("order_items")
+}
+
+// Participants of an order item with their split shares. SOURCE OF TRUTH for work attribution.
+// OrderItem.masterId is a computed projection of this (max share; arbitrary among exact ties) during the
+// transition — see OrdersService.recomputeItemMaster.
+model OrderItemMaster {
+  id          String    @id @default(cuid())
+  orgId       String    @map("org_id")
+  org         Org       @relation(fields: [orgId], references: [id])
+  orderItemId String    @map("order_item_id")
+  orderItem   OrderItem @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+  userId      String    @map("user_id")
+  user        User      @relation("ItemParticipant", fields: [userId], references: [id])
+  sharePct    Decimal   @map("share_pct") @db.Decimal(5, 2) // shares over one item sum to 100.00
+  /// At handback. NULL (also on all pre-feature deliveries) means use the original service stamp.
+  personalPercent Decimal? @map("personal_percent") @db.Decimal(5, 2)
+  createdAt   DateTime  @default(now()) @map("created_at") // created_at is the shared tx timestamp, NOT a deterministic tie-break
+
+  @@unique([orderItemId, userId])
+  @@index([orgId, userId])
+  @@map("order_item_masters")
+}
+
+model OrderMaterial {
+  id         String   @id @default(cuid())
+  orderId    String   @map("order_id")
+  order      Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  materialId String   @map("material_id")
+  material   Material @relation(fields: [materialId], references: [id])
+  qty        Decimal  @db.Decimal(12, 3)
+  // Moving-average unit cost snapshot at write-off time; never recalculated.
+  unitCost   Decimal  @map("unit_cost") @db.Decimal(12, 2)
+
+  @@map("order_materials")
+}
+
+model StockMove {
+  id             String               @id @default(cuid())
+  materialId     String               @map("material_id")
+  material       Material             @relation(fields: [materialId], references: [id])
+  type           StockMoveType
+  qty            Decimal              @db.Decimal(12, 3)
+  // Purchase unit price for IN moves; average cost for WRITE_OFF/ADJUST.
+  unitPrice      Decimal              @map("unit_price") @db.Decimal(12, 2)
+  /// What the LINE ACTUALLY COST — the figure on the supplier's invoice — and it exists because the
+  /// unit price cannot always carry it. «5 бутылок по 1 000 ₽» is 5 000 ₽, but the bottle holds 0,75 л,
+  /// so the per-litre price is 1333,33… and rounding it to the column's two decimals turns
+  /// `qty × unitPrice` back into 4 999,99. One kopeck, on every purchase, compounding — and the
+  /// supplier's balance is exactly the number that must match his invoice, or the reconciliation is a
+  /// fight nobody can win.
+  ///
+  /// Set on IN and INTAKE_CORRECTION (signed, like `qty`). Null on WRITE_OFF/ADJUST — they are not
+  /// purchases and never touch the debt. Balance reads `amount` and falls back to `qty × unitPrice`
+  /// only for rows written before this column existed.
+  amount         Decimal?             @db.Decimal(12, 2)
+  orderId        String?              @map("order_id")
+  order          Order?               @relation(fields: [orderId], references: [id])
+  supplierId     String?              @map("supplier_id")
+  supplier       Supplier?            @relation(fields: [supplierId], references: [id])
+  legalEntityId  String?              @map("legal_entity_id")
+  legalEntity    SupplierLegalEntity? @relation(fields: [legalEntityId], references: [id])
+  correctsMoveId String?              @map("corrects_move_id")
+  correctsMove   StockMove?           @relation("MoveCorrection", fields: [correctsMoveId], references: [id])
+  corrections    StockMove[]          @relation("MoveCorrection")
+  /// For an ADJUST written by a stock count — its session. A manual correction (`adjust`) leaves it null.
+  countId        String?              @map("count_id")
+  count          StockCount?          @relation(fields: [countId], references: [id], onDelete: Restrict)
+  note           String?
+  createdAt      DateTime             @default(now()) @map("created_at")
+
+  @@index([materialId, createdAt])
+  @@index([supplierId, type])
+  @@index([countId])
+  @@map("stock_moves")
+}
+
+/// A stock count session (spec 2026-11-17). One POST /materials/inventory = one session, even when nothing
+/// differed: «counted, it matched» is still a starting point for the consumption report.
+model StockCount {
+  id        String           @id @default(cuid())
+  orgId     String           @map("org_id")
+  org       Org              @relation(fields: [orgId], references: [id])
+  userId    String           @map("user_id")
+  user      User             @relation("StockCountBy", fields: [userId], references: [id], onDelete: Restrict)
+  createdAt DateTime         @default(now()) @map("created_at")
+  lines     StockCountLine[]
+  moves     StockMove[]
+
+  @@index([orgId, createdAt])
+  @@map("stock_counts")
+}
+
+/// What was counted for a material in this session, in consumption units. A line exists = the material WAS counted.
+model StockCountLine {
+  countId    String     @map("count_id")
+  count      StockCount @relation(fields: [countId], references: [id], onDelete: Restrict)
+  materialId String     @map("material_id")
+  material   Material   @relation(fields: [materialId], references: [id], onDelete: Restrict)
+  qty        Decimal    @db.Decimal(12, 3)
+
+  @@id([countId, materialId])
+  @@index([materialId])
+  @@map("stock_count_lines")
+}
+
+model Supplier {
+  id            String   @id @default(cuid())
+  orgId         String   @map("org_id")
+  org           Org      @relation(fields: [orgId], references: [id])
+  name          String
+  contactPerson String?  @map("contact_person")
+  phone         String?
+  email         String?
+  notes         String?
+  active        Boolean  @default(true)
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  legalEntities SupplierLegalEntity[]
+  payments      SupplierPayment[]
+  stockMoves    StockMove[]
+  materials     Material[]
+
+  @@index([orgId, name])
+  @@map("suppliers")
+}
+
+model SupplierLegalEntity {
+  id           String   @id @default(cuid())
+  orgId        String   @map("org_id")
+  org          Org      @relation(fields: [orgId], references: [id])
+  supplierId   String   @map("supplier_id")
+  supplier     Supplier @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  legalName    String   @map("legal_name")
+  inn          String?
+  kpp          String?
+  address      String?
+  paymentTerms String?  @map("payment_terms")
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  stockMoves StockMove[]
+
+  @@map("supplier_legal_entities")
+}
+
+model SupplierPayment {
+  id             String        @id @default(cuid())
+  orgId          String        @map("org_id")
+  org            Org           @relation(fields: [orgId], references: [id])
+  supplierId     String        @map("supplier_id")
+  supplier       Supplier      @relation(fields: [supplierId], references: [id])
+  amount         Decimal       @db.Decimal(12, 2)
+  method         PaymentMethod
+  paidAt         DateTime      @default(now()) @map("paid_at")
+  note           String?
+  idempotencyKey String        @map("idempotency_key")
+
+  @@unique([orgId, idempotencyKey])
+  @@index([supplierId, paidAt])
+  @@map("supplier_payments")
+}
+
+model Payment {
+  id           String        @id @default(cuid())
+  orgId        String        @map("org_id")
+  org          Org           @relation(fields: [orgId], references: [id])
+  orderId      String?       @map("order_id")
+  order        Order?        @relation(fields: [orderId], references: [id])
+  invoiceId    String?       @map("invoice_id")
+  invoice      Invoice?      @relation(fields: [invoiceId], references: [id])
+  amount       Decimal       @db.Decimal(12, 2)
+  method       PaymentMethod
+  paidAt       DateTime      @default(now()) @map("paid_at")
+  voidedAt     DateTime?     @map("voided_at")
+  voidReason   String?       @map("void_reason")
+  voidedByName String?       @map("voided_by_name")
+
+  @@index([orgId, paidAt])
+  @@map("payments")
+}
+
+model Invoice {
+  id               String        @id @default(cuid())
+  orgId            String        @map("org_id")
+  org              Org           @relation(fields: [orgId], references: [id])
+  clientId         String        @map("client_id")
+  client           Client        @relation(fields: [clientId], references: [id])
+  periodStart      DateTime      @map("period_start")
+  periodEnd        DateTime      @map("period_end")
+  total            Decimal       @db.Decimal(12, 2)
+  status           InvoiceStatus @default(DRAFT)
+  /// Stamped atomically at DRAFT→SENT: sequential per-org-per-year number ("2026/001"), the send
+  /// timestamp, and a frozen snapshot of the whole document — issuer+buyer requisites AND the
+  /// per-vehicle work being billed (§0.5: what a document says must not change retroactively).
+  /// `InvoiceLine.amount` already freezes the money; without `byVehicle` in here, the WORDS beside it
+  /// (service names, make/model/plate) were still read live, so renaming a service rewrote an invoice
+  /// an accountant had already been handed. Shape and both ends of it: `document-snapshot.ts`.
+  /// Same freeze `AcceptanceAct.contentHash`/`itemsFingerprint` give the document a client signs.
+  number           String?
+  issuedAt         DateTime?     @map("issued_at")
+  documentSnapshot Json?         @map("document_snapshot")
+  createdAt        DateTime      @default(now()) @map("created_at")
+
+  lines    InvoiceLine[]
+  payments Payment[]
+
+  // A number identifies a document within an org — no duplicates, ever. The advisory lock in
+  // `stampForSending()` is what makes numbering dense and correct; this is what makes it TRUE, and the
+  // distinction matters because the failure it guards is invisible: two invoices sharing «2026/007»
+  // are not discovered by us, they are discovered by the buyer's accountant, months later.
+  //
+  // NULL numbers stay allowed — Postgres treats NULLs as distinct — so any number of drafts coexist,
+  // which is exactly the state most invoices are in. Same reasoning as `Client.@@unique([orgId, phone])`.
+  @@unique([orgId, number])
+  @@map("invoices")
+}
+
+model InvoiceLine {
+  id        String  @id @default(cuid())
+  invoiceId String  @map("invoice_id")
+  invoice   Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  orderId   String  @map("order_id")
+  order     Order   @relation(fields: [orderId], references: [id])
+  amount    Decimal @db.Decimal(12, 2)
+  /// False once its invoice is cancelled. A partial unique index (see migration) allows exactly one
+  /// ACTIVE line per order, so an order can be re-invoiced after a cancellation but never billed twice.
+  active    Boolean @default(true)
+
+  @@unique([invoiceId, orderId])
+  @@map("invoice_lines")
+}
+
+model OrgSettings {
+  id                   String        @id @default(cuid())
+  orgId                String        @unique @map("org_id")
+  org                  Org           @relation(fields: [orgId], references: [id])
+  payoutCadence        PayoutCadence @default(MONTHLY) @map("payout_cadence")
+  payoutAnchorDay      Weekday       @default(MON) @map("payout_anchor_day")
+  defaultSplitRule     SplitRule     @default(MANUAL) @map("default_split_rule")
+  /// Capability flag. Off ⇒ no branch behaviour at all: rows land on the default branch,
+  /// branch endpoints 409, ?branchId= 400, and the branch field is omitted from responses.
+  multiBranchEnabled   Boolean       @default(false) @map("multi_branch_enabled")
+  photoRetentionMonths Int           @default(60) @map("photo_retention_months")
+
+  /// OFF by default: the gate in deliver() must not change behaviour for anyone who has not opted in.
+  acceptanceActPolicy    AcceptanceActPolicy @default(OFF) @map("acceptance_act_policy")
+  /// Only read when policy = ABOVE_AMOUNT.
+  acceptanceActMinAmount Decimal?            @map("acceptance_act_min_amount") @db.Decimal(12, 2)
+
+  stockMode StockMode @default(ACCOUNTING) @map("stock_mode")
+
+  /// How much more of everything a bigger car eats. A Land Cruiser takes more polish than a Rio, and the
+  /// PRICE already knows that (ServicePrice is per vehicle class) — the consumption norm did not, so the
+  /// write-off, the cost and therefore the margin were wrong in both directions.
+  ///
+  /// A full «service × material × 5 classes» matrix is hundreds of fields nobody will ever fill in, so
+  /// the norm stays one number per pair and gets multiplied by these. Five dials, set once, for the whole
+  /// studio.
+  ///
+  /// Default 1.000 EVERYWHERE, and that is deliberate: it is the identity. Until an owner deliberately
+  /// says a big car eats more, nothing about his write-offs changes. We do not invent his numbers.
+  factorPassenger Decimal @default(1.000) @map("factor_passenger") @db.Decimal(6, 3)
+  factorCrossover Decimal @default(1.000) @map("factor_crossover") @db.Decimal(6, 3)
+  factorSuv       Decimal @default(1.000) @map("factor_suv") @db.Decimal(6, 3)
+  factorPickup    Decimal @default(1.000) @map("factor_pickup") @db.Decimal(6, 3)
+  factorVan       Decimal @default(1.000) @map("factor_van") @db.Decimal(6, 3)
+
+  /// Studio hours a CLIENT is offered (/zapis, Mini App, Telegram bot): working weekdays and the open/close
+  /// minute of the day (30-minute step). Defaults = the behaviour before the setting existed: every day,
+  /// 10:00–21:00; a missing row reads the same (`studioHours` in bookings.service). The admin calendar and
+  /// its «ends before closing» rule are NOT bound by these — they stay on the constant 21:00.
+  workDays Weekday[] @default([MON, TUE, WED, THU, FRI, SAT, SUN]) @map("work_days")
+  openMin  Int       @default(600) @map("open_min")
+  closeMin Int       @default(1260) @map("close_min")
+
+  @@map("org_settings")
+}
+
+/// Условия оплаты человека, ВЕРСИОНИРОВАННЫЕ по месяцу начала действия.
+///
+/// Одной живой строки быть не может: расчёт применяет условия к КАКОМУ-ТО месяцу, и пока строка была
+/// одна, поднятый первого августа оклад немедленно менял ещё не сведённый июль — свести его значило
+/// бы выплатить не то, что было заработано. В проекте это записано законом: «денежный конфиг —
+/// снимок; поменяют завтра — изменится ли отчёт за прошлое?». Устроено как `OrgTaxProfile`.
+///
+/// `effectiveFrom` — всегда ПЕРВОЕ ЧИСЛО месяца. Месяц, а не день, снимает вопрос прорасчёта внутри
+/// периода: у каждого месяца ровно одни условия. Расчёт берёт последнюю версию, начавшуюся не позже
+/// начала окна.
+model PayrollProfile {
+  id            String             @id @default(cuid())
+  orgId         String             @map("org_id")
+  org           Org                @relation(fields: [orgId], references: [id])
+  userId        String             @map("user_id")
+  user          User               @relation(fields: [userId], references: [id])
+  salary        Decimal?           @db.Decimal(12, 2)
+  salaryUnit    SalaryUnit         @default(PER_PERIOD) @map("salary_unit")
+  components    PayrollComponent[]
+  studioProfitPct Decimal?         @map("studio_profit_pct") @db.Decimal(5, 2)
+  effectiveFrom DateTime           @map("effective_from") @db.Date
+
+  @@unique([userId, effectiveFrom])
+  @@index([userId, effectiveFrom])
+  @@map("payroll_profiles")
+}
+
+/// A master's percentage of their gross attributed work, effective on a Moscow civil date.
+/// NULL explicitly restores the service rule. Fixed-ruble service agreements always take priority.
+model MasterRate {
+  orgId         String   @map("org_id")
+  org           Org      @relation(fields: [orgId], references: [id])
+  userId        String   @map("user_id")
+  user          User     @relation(fields: [userId], references: [id])
+  effectiveFrom DateTime @map("effective_from") @db.Date
+  percent       Decimal? @db.Decimal(5, 2)
+
+  @@id([userId, effectiveFrom])
+  @@map("master_rates")
+}
+
+model PayrollAdjustment {
+  id        String         @id @default(cuid())
+  orgId     String         @map("org_id")
+  org       Org            @relation(fields: [orgId], references: [id])
+  userId    String         @map("user_id")
+  user      User           @relation(fields: [userId], references: [id])
+  type      AdjustmentType
+  amount    Decimal        @db.Decimal(12, 2) // always positive; sign implied by type
+  orderId   String?        @map("order_id")
+  order     Order?         @relation(fields: [orderId], references: [id])
+  note      String?
+  payoutId  String?        @map("payout_id") // set when settled (Milestone C)
+  payout    Payout?        @relation(fields: [payoutId], references: [id])
+  createdAt DateTime       @default(now()) @map("created_at")
+
+  @@index([orgId, userId, createdAt])
+  @@map("payroll_adjustments")
+}
+
+/// One current answer for a case shared by every affected employee. History is kept in ActivityLog.
+model PayrollReview {
+  orgId          String     @map("org_id")
+  org            Org        @relation(fields: [orgId], references: [id])
+  key            String
+  version        String
+  decision       String
+  excludedItemId String?    @map("excluded_item_id")
+  excludedItem   OrderItem? @relation(fields: [excludedItemId], references: [id], onDelete: Restrict)
+  actorId        String     @map("actor_id")
+  actor          User       @relation(fields: [actorId], references: [id])
+  decidedAt      DateTime   @default(now()) @map("decided_at")
+
+  @@id([orgId, key])
+  @@index([excludedItemId])
+  @@map("payroll_reviews")
+}
+
+model Payout {
+  id          String              @id @default(cuid())
+  orgId       String              @map("org_id")
+  org         Org                 @relation(fields: [orgId], references: [id])
+  userId      String              @map("user_id")
+  user        User                @relation(fields: [userId], references: [id])
+  periodStart DateTime            @map("period_start")
+  periodEnd   DateTime            @map("period_end")
+  shiftsCount Int?                @map("shifts_count")
+  accrued     Decimal             @db.Decimal(12, 2)
+  paid        Decimal             @default(0) @db.Decimal(12, 2)
+  status      PayoutStatus        @default(OPEN)
+  paidAt      DateTime?           @map("paid_at")
+  createdAt   DateTime            @default(now()) @map("created_at")
+  adjustments PayrollAdjustment[]
+
+  @@unique([orgId, userId, periodStart, periodEnd])
+  @@index([orgId, userId, periodEnd])
+  @@map("payouts")
+}
+
+model ActivityLog {
+  id         String   @id @default(cuid())
+  orgId      String   @map("org_id")
+  org        Org      @relation(fields: [orgId], references: [id])
+  userId     String   @map("user_id")
+  user       User     @relation(fields: [userId], references: [id])
+  action     String
+  entityType String   @map("entity_type")
+  entityId   String?  @map("entity_id")
+  method     String
+  path       String
+  metadata   Json?
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@index([orgId, createdAt])
+  @@index([orgId, entityType, entityId])
+  @@map("activity_log")
+}
+
+/// Bytes live in object storage (ADR-001); this row is the metadata and the retention clock.
+/// `Order.photos String[]` is the legacy column and is deprecated — new writes land here.
+model Photo {
+  id        String   @id @default(cuid())
+  orgId     String   @map("org_id")
+  org       Org      @relation(fields: [orgId], references: [id])
+  /// Key inside the bucket. Never a URL: the caller must not be able to construct one.
+  objectKey String   @unique @map("object_key")
+  mime      String
+  bytes     Int
+  takenBy   String   @map("taken_by")
+  takenAt   DateTime @default(now()) @map("taken_at")
+
+  orderId String? @map("order_id")
+  order   Order?  @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  /// Evidence attached to the act as a whole. Frozen with it: no media may be added once finalized.
+  actId    String?        @map("act_id")
+  act      AcceptanceAct? @relation("ActMedia", fields: [actId], references: [id], onDelete: Restrict)
+  /// Evidence of one defect.
+  defectId String?        @map("defect_id")
+  defect   VehicleDefect? @relation("DefectMedia", fields: [defectId], references: [id], onDelete: Restrict)
+
+  /// Back-relation for AcceptanceAct.signatureMedia — the photo of the signed paper. It is the one
+  /// piece of media that legitimately arrives AFTER finalize, so it cannot live under `actId`.
+  signedAct AcceptanceAct? @relation("ActSignature")
+
+  /// Обратная сторона `User.photoId` — аватарка сотрудника.
+  userAvatar User? @relation("UserPhoto")
+
+  /// Обратная сторона `Material.photoId` — фото позиции склада.
+  material Material? @relation("MaterialPhoto")
+
+  /// Stamped at delivery from the order's longest warranty (+ margin), or the org default.
+  /// NULL means the order is still open — pruning must not touch it.
+  retainUntil DateTime? @map("retain_until")
+
+  @@index([orgId, retainUntil])
+  /// The nightly retention sweep pages ALL orgs by (retainUntil, id) — see PhotosService.pruneExpired.
+  @@index([retainUntil, id])
+  @@index([orderId])
+  @@index([actId])
+  @@index([defectId])
+  @@map("photos")
+}
+
+model AcceptanceAct {
+  id        String            @id @default(cuid())
+  orgId     String            @map("org_id")
+  org       Org               @relation(fields: [orgId], references: [id])
+  /// NOT unique: an order has many acts. His Nissan X-Trail signed two services at 12:00 and grew
+  /// two more at 14:00 — one act per order would have made the signature a lie.
+  orderId   String            @map("order_id")
+  order     Order             @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  branchId  String?           @map("branch_id")
+  branch    Branch?           @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  vehicleId String            @map("vehicle_id")
+  vehicle   Vehicle           @relation(fields: [vehicleId], references: [id])
+  kind      AcceptanceActKind
+  version   Int
+
+  // --- content: frozen at finalize ---------------------------------------------------------
+  sections         InspectionSection[]
+  /// sha256 over the canonical render (lines + defects + totals). This is the signature target.
+  contentHash      String?             @map("content_hash")
+  /// sha256 over the priced composition: sorted (serviceId, price, qty) + discount + total.
+  /// Compared against the order's live fingerprint to detect that consent went stale.
+  itemsFingerprint String?             @map("items_fingerprint")
+  /// NULL ⇒ still a draft, still mutable.
+  finalizedAt      DateTime?           @map("finalized_at")
+
+  // --- outcome: appended after finalize ----------------------------------------------------
+  // Signed / refused / sent are ATTRIBUTES, not exclusive states: a client who refuses to sign is
+  // still sent the link, and that link is the evidence. Hence columns, not a `status` enum.
+  signedAt         DateTime? @map("signed_at")
+  signatureMediaId String?   @unique @map("signature_media_id")
+  signatureMedia   Photo?    @relation("ActSignature", fields: [signatureMediaId], references: [id])
+  clientRefused    Boolean   @default(false) @map("client_refused")
+  refusedAt        DateTime? @map("refused_at")
+  sentAt           DateTime? @map("sent_at")
+
+  /// Bearer credential for an unauthenticated view: a plate and a client's name sit behind it.
+  /// Never expires — a dispute can arrive in three years — but can be revoked.
+  shareToken     String    @unique @map("share_token")
+  shareRevokedAt DateTime? @map("share_revoked_at")
+
+  createdBy String   @map("created_by")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  lines   AcceptanceActLine[]
+  defects VehicleDefect[]
+  views   AcceptanceActView[]
+  media   Photo[]             @relation("ActMedia")
+
+  @@unique([orderId, version])
+  @@index([orgId, orderId])
+  @@map("acceptance_acts")
+}
+
+/// Snapshot of the agreed work. Denormalised on purpose: NO foreign key to OrderItem, because
+/// `orders.update()` recreates items via deleteMany+create and the reference would dangle. The act
+/// must show what was agreed, not what the order looks like today.
+model AcceptanceActLine {
+  id          String        @id @default(cuid())
+  actId       String        @map("act_id")
+  act         AcceptanceAct @relation(fields: [actId], references: [id], onDelete: Cascade)
+  serviceName String        @map("service_name")
+  price       Decimal       @db.Decimal(12, 2)
+  qty         Int
+  /// Render order, so the canonical hash is reproducible.
+  position    Int
+
+  @@unique([actId, position])
+  @@map("acceptance_act_lines")
+}
+
+model VehicleDefect {
+  id      String            @id @default(cuid())
+  actId   String            @map("act_id")
+  act     AcceptanceAct     @relation(fields: [actId], references: [id], onDelete: Cascade)
+  section InspectionSection
+  zone    String
+  kind    String
+  note    String?
+  media   Photo[]           @relation("DefectMedia")
+
+  @@index([actId])
+  @@map("vehicle_defects")
+}
+
+/// Proof the client actually received the evidence. In the refusal branch there is no signature at
+/// all, so «мы показали, ты получил» IS the evidence — and an unproven send proves nothing.
+/// It cannot live in ActivityLog: that table's `userId` is a non-null FK, and this viewer is anonymous.
+model AcceptanceActView {
+  id     String        @id @default(cuid())
+  actId  String        @map("act_id")
+  act    AcceptanceAct @relation(fields: [actId], references: [id], onDelete: Cascade)
+  /// Hashed: we prove delivery, we do not track a person.
+  ipHash String        @map("ip_hash")
+
+  viewedAt     DateTime @default(now()) @map("viewed_at") // first read
+  lastViewedAt DateTime @default(now()) @map("last_viewed_at") // most recent read
+  viewCount    Int      @default(1) @map("view_count")
+  userAgent    String?  @map("user_agent")
+
+  /// One row per distinct viewer, not per request. The endpoint is unauthenticated, so a leaked token
+  /// would otherwise let anyone write rows without bound. Collapsing repeats is also better evidence:
+  /// "this viewer first opened it here, last opened it there, N times" beats N indistinguishable rows.
+  @@unique([actId, ipHash])
+  @@index([actId, lastViewedAt])
+  @@map("acceptance_act_views")
+}
+
+/// One-time, short-lived onboarding token for binding a staff member's Telegram chat to their User.
+/// A random token (not a signed blob) so the `t.me/<bot>?start=<token>` deep link stays within
+/// Telegram's 64-char, [A-Za-z0-9_-] payload limit — and it is single-use and revocable, unlike a
+/// signed link that stays valid until it expires.
+model TelegramLinkToken {
+  id        String    @id @default(cuid())
+  orgId     String    @map("org_id")
+  userId    String    @map("user_id")
+  token     String    @unique
+  expiresAt DateTime  @map("expires_at")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  // Ephemeral rows (short TTL, single-use), so no FK relations — orgId/userId are plain scopes.
+  @@map("telegram_link_tokens")
+}
+
+/// Dedup ledger for scheduled Telegram reminders. The identity is the reminder as ACTUALLY sent:
+/// (kind, booking, time, client). Any change — reschedule to a new `startsAt`, or reassignment to a
+/// new client — is a different reminder, so it re-fires; the stale row just lingers harmlessly. This
+/// also closes the cron/update race: a sweep that claims on a value it read before an admin edit
+/// writes a row keyed on the OLD state, which never matches the new one. The unique makes each send
+/// idempotent (a re-run or overlap can't double-remind).
+model TelegramNotification {
+  id        String   @id @default(cuid())
+  orgId     String   @map("org_id")
+  kind      String // 'DAY_BEFORE' | 'HOUR_2'
+  bookingId String   @map("booking_id")
+  startsAt  DateTime @map("starts_at")
+  clientId  String   @map("client_id")
+  sentAt    DateTime @default(now()) @map("sent_at")
+
+  @@unique([kind, bookingId, startsAt, clientId])
+  @@map("telegram_notifications")
+}
+
+enum GatePassStatus {
+  ISSUED
+  ARRIVED
+  CANCELLED
+}
+
+model GatePass {
+  id                 String         @id @default(cuid())
+  orgId              String         @map("org_id")
+  org                Org            @relation(fields: [orgId], references: [id])
+  bookingId          String         @map("booking_id")
+  booking            Booking        @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  vehicleId          String         @map("vehicle_id")
+  /// Снимки номера на момент выдачи: plate — как показать, plateNormalized — по чему сверять проезды.
+  plate              String
+  plateNormalized    String         @map("plate_normalized")
+  /// id авто в SmartGate (из POST /vehicles) — нужен для DELETE при отзыве.
+  smartgateVehicleId String         @map("smartgate_vehicle_id")
+  scheduleEndAt      DateTime       @map("schedule_end_at")
+  status             GatePassStatus @default(ISSUED)
+  arrivedAt          DateTime?      @map("arrived_at")
+  createdById        String         @map("created_by_id")
+  createdAt          DateTime       @default(now()) @map("created_at")
+
+  @@index([orgId, status])
+  @@index([bookingId])
+  @@map("gate_passes")
+}
+
+model ServiceBundle {
+  id         String              @id @default(cuid())
+  orgId      String              @map("org_id")
+  org        Org                 @relation(fields: [orgId], references: [id])
+  name       String
+  active     Boolean             @default(true)
+  items      ServiceBundleItem[]
+  orderItems OrderItem[]
+  /// Версия для оптимистичной блокировки — как на Service: PATCH заменяет весь набор компонентов,
+  /// правка на устаревшем чтении стирала бы чужие изменения. Штампуем вручную в update (см. services).
+  updatedAt  DateTime            @updatedAt @map("updated_at")
+
+  @@index([orgId])
+  @@map("service_bundles")
+}
+
+model ServiceBundleItem {
+  id        String                   @id @default(cuid())
+  bundleId  String                   @map("bundle_id")
+  bundle    ServiceBundle            @relation(fields: [bundleId], references: [id], onDelete: Cascade)
+  serviceId String                   @map("service_id")
+  service   Service                  @relation(fields: [serviceId], references: [id])
+  position  Int                      @default(0)
+  prices    ServiceBundleItemPrice[]
+
+  @@unique([bundleId, serviceId])
+  @@map("service_bundle_items")
+}
+
+model ServiceBundleItemPrice {
+  id           String            @id @default(cuid())
+  bundleItemId String            @map("bundle_item_id")
+  bundleItem   ServiceBundleItem @relation(fields: [bundleItemId], references: [id], onDelete: Cascade)
+  vehicleClass VehicleClass      @map("vehicle_class")
+  /// Рублёвая база компонента в этом комплексе для этого класса кузова. Цена комплекса клиенту = Σ.
+  amount       Decimal           @db.Decimal(12, 2)
+
+  @@unique([bundleItemId, vehicleClass])
+  @@map("service_bundle_item_prices")
+}
+
+/// Какие работы умеет мастер. ПОДСКАЗКА при выборе, не запрет: пустой набор означает «никто не
+/// отметил», а не «не умеет», и мешать работать на этом основании нельзя. В студии на четыре
+/// человека запрет чаще мешает: заболел один — второй моет, даже без галочки.
+model MasterSkill {
+  id        String   @id @default(cuid())
+  orgId     String   @map("org_id")
+  org       Org      @relation(fields: [orgId], references: [id])
+  userId    String   @map("user_id")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  serviceId String   @map("service_id")
+  service   Service  @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  // Каскад с обеих сторон: навык не имеет смысла без человека и без услуги, а «висящий» испортил бы
+  // подсказку молча.
+  @@unique([userId, serviceId])
+  @@index([orgId, serviceId])
+  @@map("master_skills")
+}
+
+enum AbsenceKind {
+  VACATION
+  SICK
+  TRUANCY
+  OTHER
+  /// «Выходной» — one day off set from the calendar header (Slava, 23.11.2026).
+  DAY_OFF
+}
+
+/// Отсутствие как ФАКТ, который отмечает человек.
+///
+/// Графика работы в системе нет — ни смен, ни расписания, — поэтому прогул не от чего отсчитывать
+/// автоматически: система не знает, что мастера ждали во вторник. Метку ставит тот, кто знал.
+/// Полный график (смены, пересечения с бронями, автоматический shiftsCount) — отдельный проект.
+///
+/// Границы ВКЛЮЧИТЕЛЬНЫЕ с обеих сторон: отпуск «с 10 по 20» кончается 20-го вечером, а не в его
+/// полночь. Даты календарные (`@db.Date`) — отсутствие меряется днями, а не моментами.
+model Absence {
+  id        String      @id @default(cuid())
+  orgId     String      @map("org_id")
+  org       Org         @relation(fields: [orgId], references: [id])
+  userId    String      @map("user_id")
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind      AbsenceKind
+  startsOn  DateTime    @map("starts_on") @db.Date
+  endsOn    DateTime    @map("ends_on") @db.Date
+  note      String?
+  createdBy String      @map("created_by")
+  createdAt DateTime    @default(now()) @map("created_at")
+
+  @@index([orgId, userId, startsOn])
+  @@index([orgId, startsOn, endsOn])
+  @@map("absences")
+}
+
+/// Ledger of `Idempotency-Key` headers for ADDITIVE writes, where a blind retry is new work rather than
+/// the same work (appending services or a complex to an open order). The row is written in the SAME
+/// transaction as the write it guards, so "the key is here" and "the work is here" commit or roll back
+/// together: a retry after a dropped connection finds the row and gets an answer instead of a second
+/// copy of the work. A refused request stores nothing — it rolled back — and may simply be retried.
+///
+/// `scope` names the route, `target` its subject (the order id), `requestHash` the canonical body. The
+/// same key with anything else in those three is a different request wearing a used key: refused, not
+/// replayed. `result` is what the write produced (the created row ids), kept as proof of the original.
+///
+/// Rows live 48 hours (`IDEMPOTENCY_TTL_MS`); expired ones are pruned per org after a keyed write.
+model IdempotencyKey {
+  id          String   @id @default(cuid())
+  orgId       String   @map("org_id")
+  org         Org      @relation(fields: [orgId], references: [id])
+  key         String
+  userId      String   @map("user_id")
+  scope       String
+  target      String
+  requestHash String   @map("request_hash")
+  result      Json
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@unique([orgId, key])
+  @@index([orgId, createdAt])
+  @@map("idempotency_keys")
+}
+
+/// Строка вкладки «Расходы» заказа (спека 2026-11-19-order-expenses-weekly-pay-design.md). Вписывает
+/// владелец, обычно после выдачи. Правка запрещена, когда дата выдачи заказа попала в сведённый период.
+model OrderExpense {
+  id          String           @id @default(cuid())
+  orgId       String           @map("org_id")
+  org         Org              @relation(fields: [orgId], references: [id])
+  orderId     String           @map("order_id")
+  order       Order            @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  kind        OrderExpenseKind
+  /// Только у PAY (CHECK в миграции): кому зарплата.
+  userId      String?          @map("user_id")
+  user        User?            @relation("OrderExpensePayee", fields: [userId], references: [id], onDelete: Restrict)
+  amount      Decimal          @db.Decimal(12, 2)
+  note        String?
+  createdAt   DateTime         @default(now()) @map("created_at")
+  createdById String           @map("created_by_id")
+  createdBy   User             @relation("OrderExpenseAuthor", fields: [createdById], references: [id])
+
+  @@index([orderId])
+  @@index([orgId, userId])
+  @@map("order_expenses")
+}

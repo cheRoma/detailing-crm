@@ -1,0 +1,1617 @@
+/* Design language: an instrument, not a page.
+ *
+ * Locked to Attio's "precision digital toolkit" (researched via Refero): a near-monochrome canvas
+ * where DEPTH COMES FROM BORDERS, NOT SHADOWS, and colour is scarce enough to mean something.
+ *
+ * TOKEN ROLES — the rule that keeps this from collapsing into generic-SaaS blue:
+ *   --text      the primary action (buttons) and primary type. A filled black button reads as a tool;
+ *               a filled blue one reads as a landing page. Attio: "don't use colour in primary buttons".
+ *   --accent    INTERACTIVE ONLY — links, focus rings, the slot you are about to click, the chip you
+ *               selected. Never a page CTA.
+ *   --ok/--warn/--danger + their -weak tints: STATUS ONLY. They are the sentence the screen says at a
+ *               glance ("this car may leave", "this one owes money").
+ * Move a colour outside its role and the screen stops being scannable.
+ *
+ * EVERY COLOUR HERE IS A -ink / -weak PAIR, and the pairing is not decoration: the saturated hue is
+ * for BARS, RINGS AND ICONS (3:1 is enough for a shape), the -ink is for TEXT ON THE WEAK TINT (4.5:1,
+ * because a word has to be read). Using the bar colour as the pill's text is what made «Готов» render
+ * at 3.2:1 — a status nobody can read is not a status.
+ *
+ * Radii follow the source: 8px surfaces, 10px controls, pill for chips/badges.
+ */
+:root{
+  color-scheme:light;
+  --bg:#FBFBFA; --surface:#FFFFFF; --surface-2:#F5F5F3;
+  --border:#E7E7E3; --border-strong:#D9D9D4;
+  /* The grey ramp is a CONTRAST ramp, not a taste ramp: text-2 ≈6.5:1, text-3 ≈4.6:1. The old
+     text-3 (#9C9F98) came in at 2.6:1 — and it was carrying the KPI labels, the table headers and
+     the order total. A tool is read in a workshop, not in a portfolio screenshot. */
+  --text:#1A1B19; --text-2:#565952; --text-3:#6E7169;
+  --accent:#2F6BFF; --accent-weak:#EAF0FF; --accent-ink:#1E4FCC;
+  --ok:#159A55; --ok-weak:#E6F5EC; --ok-ink:#0F7A42;
+  --warn:#B77816; --warn-weak:#FBF1DE; --warn-ink:#8A5A0B;
+  --danger:#E0484D; --danger-weak:#FBEBEB; --danger-ink:#C0272C;
+
+  --paid-weak:#E6DED1;
+  /* The scrim is a token, not a literal: over a near-black canvas a 45%-black wash darkens nothing,
+     and the sheet loses the separation the scrim exists to create. */
+  --scrim:rgba(20,22,20,.45);
+
+  --brand-plate:#0B0C0D;
+  /* The ONLY shadow in the system, and it exists for one reason: an overlay must detach from the
+     page behind it. Cards, buttons and inputs get borders instead. */
+  --shadow:0 8px 24px rgba(20,22,20,.10), 0 2px 6px rgba(20,22,20,.06);
+  --r-surface:8px; --r-control:10px;
+  /* «Ждёт подтверждения» must be legible without reading — a hatched card says "not settled yet"
+     the way a hatched area on a plan says "not built yet". Borrowed from salon software (GlossGenius). */
+  --hatch:repeating-linear-gradient(45deg,#F7F8FA,#F7F8FA 6px,#ECEEF2 6px,#ECEEF2 12px);
+}
+/* Two axes, exactly as the mockups: follow the OS, and let an explicit choice win over it. */
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    /* Dark is not "the light theme inverted": depth is built by STEPPING THE SURFACE, canvas → card →
+       raised, each step separated by a hairline. Linear's rule — never lift a dark surface with a
+       shadow, because a shadow on near-black is invisible and just muddies the edge. */
+    color-scheme:dark;
+    --bg:#0B0C0D; --surface:#131416; --surface-2:#191B1E;
+    --border:#23252A; --border-strong:#33363C;
+    --text:#F7F8F8; --text-2:#A0A5AD; --text-3:#82878F;
+    --accent:#4C82FF; --accent-weak:#16233A; --accent-ink:#8FB0FF;
+    /* On a dark tint the saturated hue IS the readable ink (6:1), so the pair collapses — the tokens
+       stay, because the rules that use them must not care which theme is on. */
+    --ok:#2FB56C; --ok-weak:#0F2419; --ok-ink:#2FB56C;
+    --warn:#D69B4A; --warn-weak:#28200F; --warn-ink:#D69B4A;
+    --danger:#F0595E; --danger-weak:#2A1416; --danger-ink:#F0595E;
+    --paid-weak:#3A3128;
+    --scrim:rgba(0,0,0,.66);
+    --shadow:0 12px 32px rgba(0,0,0,.55);
+    --hatch:repeating-linear-gradient(45deg,#141517,#141517 6px,#1A1C1F 6px,#1A1C1F 12px);
+  }
+}
+/* Same values as the OS-driven block above — an explicit choice must not produce a different product. */
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#0B0C0D; --surface:#131416; --surface-2:#191B1E;
+  --border:#23252A; --border-strong:#33363C;
+  --text:#F7F8F8; --text-2:#A0A5AD; --text-3:#82878F;
+  --accent:#4C82FF; --accent-weak:#16233A; --accent-ink:#8FB0FF;
+  --ok:#2FB56C; --ok-weak:#0F2419; --ok-ink:#2FB56C;
+  --warn:#D69B4A; --warn-weak:#28200F; --warn-ink:#D69B4A;
+  --danger:#F0595E; --danger-weak:#2A1416; --danger-ink:#F0595E;
+  --paid-weak:#3A3128;
+  --scrim:rgba(0,0,0,.66);
+  --shadow:0 12px 32px rgba(0,0,0,.55);
+  --hatch:repeating-linear-gradient(45deg,#141517,#141517 6px,#1A1C1F 6px,#1A1C1F 12px);
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+/* 14px, not 15: this is a screen people scan, not read. Negative tracking is what makes Inter look
+   set rather than typed — it is the single biggest reason the app now reads as a product. */
+body{margin:0;background:var(--bg);color:var(--text);
+  font:14px/1.45 var(--font-inter),system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  font-feature-settings:'ss03';letter-spacing:-.14px;
+  -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+a{color:var(--accent);text-decoration:none}
+h1,h2,h3{margin:0}
+/* 22px, and it is 22 because EVERY page was already inlining `style={{fontSize:'22px'}}` to escape the
+   20px this rule used to declare. A token nobody obeys is not a token — it is a comment. */
+h1{font-size:22px;font-weight:600;letter-spacing:-.4px}
+/* Money and time are compared column-to-column, so their digits must line up. */
+.tnum,.ototal,.kpi-v,td.num{font-variant-numeric:tabular-nums}
+
+.wrap{max-width:56em;margin:0 auto;padding:1.6rem 1.1rem 4rem}
+.wrap.wide{max-width:80em}
+/* Border, not shadow. A dense tool full of floating cards reads as clutter; a ruled one reads as a
+   ledger. (Attio: "don't apply shadows to simple cards".) */
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-surface);margin:1rem 0}
+.card-h{display:flex;align-items:center;gap:.6rem;padding:.8rem 1rem;border-bottom:1px solid var(--border)}
+.card-h h2{font-size:14px;font-weight:600}
+.card-h .right{margin-left:auto;display:flex;gap:.5rem;align-items:center}
+/* A card's headline number — «Итого», «Остаток». It was set in the weakest grey on the page, i.e.
+   QUIETER THAN THE LINES IT SUMS. The outstanding balance decides whether the car is allowed to
+   leave; it does not get to be the faintest thing on the screen. */
+.card-h .sum{color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
+.card-b{padding:1rem}
+.wash-settings summary{cursor:pointer;padding:.8rem 1rem;font-weight:600}
+.wash-settings[open] summary{border-bottom:1px solid var(--border)}
+.wash-settings .card-b{max-width:42rem}
+.wash-settings .row + .row,.wash-settings li + li{margin-top:.6rem}
+
+.btn{font:inherit;font-weight:500;font-size:14px;border:1px solid var(--border-strong);background:var(--surface);
+  color:var(--text);border-radius:var(--r-control);padding:.5rem .9rem;cursor:pointer;
+  /* A long label ("Финализировать — документ станет неизменяемым") must wrap, not push the page
+     sideways on a phone. The admin fills this screen standing next to the car. */
+  max-width:100%;white-space:normal;text-align:center}
+/* EVERY `:hover` in this file is gated on a real pointer, and it is not ceremony.
+ *
+ * A finger cannot hover. What a touch browser does instead is FAKE one: it fires hover on tap and then
+ * leaves it stuck on the element until you tap something else. So on a phone the paint outlives the
+ * touch — and on `.orow` and `.crow` the paint it leaves behind (`--surface-2`) is the SAME fill that
+ * marks the OPEN row. Tap an order, close the drawer, and the row goes on claiming to be selected.
+ * The interface ends up telling the admin something that is not true, which is the one thing it may
+ * never do.
+ *
+ * Do not remove these guards to «simplify». The desktop is unaffected — a mouse is a fine pointer. */
+@media (hover:hover) and (pointer:fine){.btn:hover{background:var(--surface-2)}}
+/* `:disabled` does not exist on a <span>, and the pager's dead ends are spans — a link to nowhere is not
+   a link. Same treatment, so «Назад» on page one looks disabled because it IS. */
+.btn:disabled,.btn[aria-disabled="true"]{opacity:.5;cursor:not-allowed}
+/* A button that cannot be seen when it is focused cannot be used from a keyboard, and every sheet in
+   this app is a form. Inputs had a ring; the button that submits them did not. */
+.btn:focus-visible,.chip:focus-visible,.pickitem:focus-visible,.appnav-link:focus-visible,
+.chip-remove:focus-visible{
+  outline:2px solid var(--accent);outline-offset:2px}
+/* Ink, not blue. Blue used to do three jobs at once — the button, the CONFIRMED status and every
+   link — so it meant nothing. It now means exactly one thing: "this is interactive". */
+.btn.primary{background:var(--text);border-color:var(--text);color:var(--bg);font-weight:600}
+@media (hover:hover) and (pointer:fine){.btn.primary:hover{opacity:.88}}
+/* SELECTED ≠ PRIMARY. The segmented toggles (День/Неделя, Существующий/Новый, Из гаража/Новая) wore
+   `.primary`, so opening the new-order sheet shouted "primary action" from three buttons at once and
+   the one that actually submits had no way to win. Per the token roles at the top of this file,
+   "the chip you selected" is --accent's job; ink stays the single real action on the screen. */
+.btn.sel{background:var(--accent-weak);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+@media (hover:hover) and (pointer:fine){.btn.sel:hover{background:var(--accent-weak)}}
+.btn.danger{color:var(--danger-ink);border-color:var(--danger)}
+.btn.small{padding:.3rem .6rem;font-size:13px}
+
+label{display:block;font-size:12px;font-weight:600;color:var(--text-2);margin-bottom:.25rem}
+/* ONE height for every control, and it is not cosmetic. `.row` aligns its children on their bottoms,
+   so a native <select> — which sizes itself, and sizes itself SHORTER than an <input> — made its whole
+   label+field block shorter, and the flexbox pushed it down. «Класс» sank below «Марка», «Модель»,
+   «Госномер» and the form read as broken.
+ *
+ * This was «fixed» once, with `min-height`, and the fix held in Chromium and did NOTHING in Safari —
+ * which is the browser every one of these people actually uses, on an iPhone. A `<select>` in its
+ * native `menulist` appearance sizes itself from its font and ignores the height you give it. So the
+ * height is no longer a request: `appearance:none` takes the sizing away from the engine, and `height`
+ * (not `min-height`) states the number outright. The arrow we then have to draw ourselves — with two
+ * gradients rather than an SVG, so it takes its colour from the theme like everything else. */
+input,select,textarea{font:inherit;width:100%;background:var(--surface);color:var(--text);
+  border:1px solid var(--border-strong);border-radius:var(--r-control);padding:.5rem .65rem;
+  height:2.45rem}
+select{appearance:none;-webkit-appearance:none;padding-right:1.9rem;cursor:pointer;
+  background-image:linear-gradient(45deg,transparent 50%,var(--text-3) 50%),
+    linear-gradient(135deg,var(--text-3) 50%,transparent 50%);
+  background-position:calc(100% - 1.05rem) center,calc(100% - .7rem) center;
+  background-size:6px 6px;background-repeat:no-repeat}
+textarea{height:auto;min-height:4rem}
+/* A CHECKBOX IS NOT A FIELD. The rule above is written for things you type into, and it stretched the
+   two controls that size themselves to a full-width, 2.45rem-tall box — so the caption fell UNDER its
+   own checkbox and every ticked line read as ticking the line above it. Three screens carried a local
+   `width:auto` patch to escape it («Услуги», «Склад»); the fourth — карточка сотрудника — did not, and
+   shipped with a wall of checkboxes nobody could match to a service. The exclusion belongs here, once,
+   instead of in the next form somebody writes. Colour comes from `--accent` because a checkbox IS
+   interactive — the browser's own blue is the one colour in this app nobody chose. */
+input[type=checkbox],input[type=radio]{width:1.15rem;height:1.15rem;flex:0 0 auto;
+  padding:0;border:0;background:none;accent-color:var(--accent)}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-weak)}
+input[type=file]{padding:.35rem;font-size:13px}
+/* A sum of money and a discount are typed, not stepped — the little up/down spinner a `type=number`
+   grows implies you nudge the value by ones, which is nonsense for 32 000 ₽ and only adds chrome. The
+   field stays `type=number` for the numeric keypad and validation; `.nospin` just removes the arrows. */
+input.nospin{appearance:textfield;-moz-appearance:textfield}
+input.nospin::-webkit-outer-spin-button,
+input.nospin::-webkit-inner-spin-button{-webkit-appearance:none;appearance:none;margin:0}
+.row{display:flex;gap:.6rem;flex-wrap:wrap;align-items:flex-end}
+.row > *{flex:1 1 8rem;min-width:0}
+.row > .fixed{flex:0 1 auto;max-width:100%}
+/* A binary toggle is not a form row. In `.row` its two buttons inherit `flex:1 1 8rem` and stretch to
+   full width, so «Существующий / ＋ Новый» read as heavy as the «Создать заказ» primary — a choice
+   shouting louder than the action. `.segment` sizes the buttons to their own text instead: a compact
+   pair, the weight a toggle should carry. */
+.segment{display:inline-flex;flex-wrap:wrap;gap:.35rem;align-items:center;max-width:100%}
+.segment > .btn{flex:0 0 auto}
+/* The car row is four fields in ~600px. The plate and the class are sized to their content and do NOT
+   stretch; the make and the model take what is left. Left to `flex:1 1 8rem` the four did not fit and
+   «Класс» wrapped onto a line of its own, full width — the ragged look this row was reported for. */
+.row > .f-plate,.row > .f-size{flex:0 1 9.5rem}
+/* The plate reads as a plate while it is being typed: caps, and spaced like the thing on the bumper.
+   Display only — the value keeps whatever was entered, exactly as the phone field does, because the
+   lookup form of a plate is the API's business (`plateNormalized`) and not this input's. */
+.f-plate input{text-transform:uppercase;letter-spacing:.04em}
+
+.banner{display:flex;gap:.6rem;align-items:flex-start;border-radius:10px;padding:.75rem .9rem;margin:1rem 0;font-size:14px}
+.banner.stale{background:var(--warn-weak);color:var(--warn-ink)}
+.banner.err{background:var(--danger-weak);color:var(--danger-ink)}
+.banner.ok{background:var(--ok-weak);color:var(--ok-ink)}
+.banner b{display:block}
+
+.pill{display:inline-flex;align-items:center;gap:.35rem;font-size:11.5px;font-weight:700;letter-spacing:.03em;
+  text-transform:uppercase;padding:.15rem .5rem;border-radius:99px}
+.pill.draft{background:var(--surface-2);color:var(--text-2)}
+.pill.signed{background:var(--ok-weak);color:var(--ok-ink)}
+.pill.refused{background:var(--warn-weak);color:var(--warn-ink)}
+/* Frozen is a settled, locked state, not an invitation to click — so it is ink-on-neutral, not blue. */
+.pill.frozen{background:var(--surface-2);color:var(--text);box-shadow:inset 0 0 0 1px var(--border-strong)}
+
+/* Order status. Muted on purpose: the loud colour in this list is reserved for stale consent.
+   NOTE the absence of blue. «В работе» used to be --accent — the same colour as a link, a focus ring
+   and the empty slot you are hovering — which is exactly how a status colour stops being a status.
+   The car being on a post RIGHT NOW is the strongest neutral, not a hue. */
+.pill.st-new{background:var(--surface-2);color:var(--text-2)}
+.pill.st-in_progress{background:var(--surface-2);color:var(--text);box-shadow:inset 0 0 0 1px var(--border-strong)}
+.pill.st-ready{background:var(--ok-weak);color:var(--ok-ink)}
+.pill.st-delivered{background:transparent;color:var(--text-2);box-shadow:inset 0 0 0 1px var(--border-strong)}
+
+/* The one badge in the list that asks for an action. It outlines itself so it survives a glance. */
+.pill.stale{background:var(--warn-weak);color:var(--warn-ink);box-shadow:inset 0 0 0 1px currentColor}
+
+/* Invoice status. DRAFT reuses `.pill.draft` above outright — it is the exact same fact («not a real
+   document yet»), not a new one. SENT/PAID/CANCELLED are scoped to this domain rather than borrowing
+   `.pill.st-*` (which already means something ELSE on an order row — «в работе», not «счёт ждёт
+   оплаты») even though the paint underneath is the very same tokens: SENT is the neutral outline
+   `st-in_progress` already wears, PAID the same ok-weak/ok-ink as `st-ready`, CANCELLED the same
+   danger-weak/danger-ink `st-cancelled` (booking) already wears. No new colour anywhere in this file. */
+.pill.ist-sent{background:var(--surface-2);color:var(--text);box-shadow:inset 0 0 0 1px var(--border-strong)}
+.pill.ist-paid{background:var(--ok-weak);color:var(--ok-ink)}
+.pill.ist-cancelled{background:var(--danger-weak);color:var(--danger-ink)}
+
+table{width:100%;border-collapse:collapse;font-size:14px}
+td,th{padding:.45rem 0;border-bottom:1px solid var(--border);text-align:left;vertical-align:top}
+/* A gutter BETWEEN columns only — the first cell stays flush with the card's left edge and the last
+   with its right, so the table still reads as a ledger rather than an inset box. Without this the
+   cells literally touch: a right-aligned «1» and a right-aligned «40 000 ₽» rendered as «1 40 000 ₽»,
+   and the owner read a count as part of the money. */
+td + td,th + th{padding-left:1rem}
+/* A column header is a label, never a sentence: let it size the column instead of breaking in half
+   («КОЛ-ВО» wrapping to «КОЛ-» / «ВО» once the gutter above squeezed it). */
+th{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);white-space:nowrap}
+tr:last-child td{border-bottom:none}
+/* Works − discount = total under an order's lines: the arithmetic spelled out, the total in full ink. */
+.totals td{border-bottom:none;padding:.2rem 0;color:var(--text-2);font-variant-numeric:tabular-nums}
+.totals tr:first-child td{border-top:1px solid var(--border);padding-top:.6rem}
+.totals tr:last-child td{color:var(--text);font-weight:600}
+td.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.payroll-works :is(th,td){padding:.35rem .5rem}
+/* The buttons that live inside a cell («Сбросить пароль», «Пришло»). They hug the right edge beside
+   the number they act on — and they must be a CLASS, not an inline style, or the phone could never
+   move them: an inline `justify-content` outranks any media query. */
+.cellact{justify-content:flex-end;gap:.3rem}
+
+/* A table too wide for a phone. Five columns and two buttons cannot share 390px: «Сотрудники» and
+   «Склад» were rendering 505px and 503px wide on a 390px screen, pushing their action buttons off
+   the edge — the destructive «Отключить» among them.
+ *
+ * So below 44em the table stops being a table. Each row becomes a card: the name is its heading, the
+ * other cells label themselves from `data-l`, and the buttons get a line of their own. This is the
+ * same move the orders list makes (`.orow`), for the same reason and at the same breakpoint — it is
+ * the house pattern for a ledger on a phone, not a new idea.
+ *
+ * Deliberately opt-in (`table.wide`) rather than applied to every table: the dashboard's tables are
+ * three columns of numbers, they already fit, and stacking them would turn a compact report into a
+ * very long one. A table earns this only by being too wide. */
+@media (max-width:44em){
+  table.wide,table.wide tbody,table.wide tr,table.wide td{display:block}
+  table.wide thead{display:none}
+  table.wide tr{padding:.85rem 0;border-bottom:1px solid var(--border)}
+  table.wide tr:last-child{border-bottom:none;padding-bottom:.1rem}
+  table.wide tr:first-child{padding-top:.1rem}
+  /* The gutter rule above (`td + td{padding-left:1rem}`) is for columns; there are none now. */
+  table.wide td,table.wide td + td{border-bottom:none;padding:.25rem 0 0}
+  /* A labelled cell: caption left, value right, on one line — «Телефон … +7 903 111-22-33». */
+  table.wide td[data-l]{display:flex;align-items:baseline;justify-content:space-between;gap:.75rem;
+    text-align:right}
+  table.wide td[data-l]::before{content:attr(data-l);flex:0 0 auto;text-align:left;
+    font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3)}
+  /* The first cell is the card's heading (a name, a material) and the last is its actions. Neither
+     wants a caption, and neither is a value to be right-aligned. */
+  table.wide td:first-child{font-size:15px;font-weight:600;padding-top:0}
+  table.wide td:last-child{text-align:left;padding-top:.5rem}
+  /* A wider gap than the desktop's .3rem, and it is not cosmetic: these buttons sit under a thumb,
+     and on «Сотрудники» the neighbour is «Отключить» — red, and one fat-fingered tap from cutting a
+     man's access. A mouse has a pixel; a thumb has a centimetre. */
+  table.wide .cellact{justify-content:flex-start;gap:.6rem}
+  /* Full-width buttons would be a wall of ink; `fixed` (no shrink) is enough to keep them tappable. */
+  table.wide .btn{flex:0 0 auto}
+}
+
+/* --- the plate ------------------------------------------------------------------------------------
+   A detailing shop identifies a car by the number on the back of it — not by «Mercedes-Benz E200». So
+   the number is drawn as a number PLATE: white ground, dark rule, monospaced glyphs, region boxed off
+   behind a divider. The rhythm of the real thing, so it is recognised before it is read.
+   Deliberately NOT photorealistic — no flag, no «RUS», no chrome. Ten realistic plates down a dense
+   list would out-shout the status pills, and the status is what decides whether the car may leave.
+   It stays white in the dark theme ON PURPOSE: plates are white in life, and this is the one object on
+   the screen that is a picture of a physical thing. --plate-* therefore do not flip. */
+:root{--plate-bg:#FFFFFF; --plate-ink:#1A1B19; --plate-edge:#3A3D38}
+.plate{display:inline-flex;align-items:stretch;flex:0 0 auto;
+  background:var(--plate-bg);color:var(--plate-ink);
+  border:1px solid var(--plate-edge);border-radius:3px;overflow:hidden;
+  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  font-size:12px;font-weight:700;letter-spacing:.06em;line-height:1;
+  text-decoration:none;white-space:nowrap}
+.plate-n{padding:.28rem .38rem}
+/* The region rides behind a rule, exactly as it is stamped. */
+.plate-r{padding:.28rem .3rem;border-left:1px solid var(--plate-edge);font-size:10.5px;letter-spacing:.04em;
+  display:flex;align-items:center}
+/* A plate you can click is a plate that leads somewhere: this car's whole history. It lifts above the
+   row's stretched link, or the row would swallow the click and open the order instead of the car. */
+.plate-live{position:relative;z-index:2;cursor:pointer}
+@media (hover:hover) and (pointer:fine){.plate-live:hover{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-weak)}}
+.plate-live:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+/* Bigger where the car IS the subject — the order card and the car's own history. */
+.plate.lg{font-size:15px;border-radius:4px}
+.plate.lg .plate-n{padding:.34rem .5rem}
+.plate.lg .plate-r{padding:.34rem .4rem;font-size:12px}
+/* Smaller inside a calendar card: the grid is about TIME, and a full-size plate on every booking would
+   be the loudest thing on it. */
+.plate.sm{font-size:10px;letter-spacing:.04em;border-radius:2px}
+.plate.sm .plate-n{padding:.1rem .22rem}
+.plate.sm .plate-r{padding:.1rem .18rem;font-size:9px}
+
+.muted{color:var(--text-2)}
+.faint{color:var(--text-3);font-size:13px}
+.hash{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;color:var(--text-3);word-break:break-all}
+.defect{padding:.6rem 0;border-bottom:1px solid var(--border)}
+.defect:last-child{border-bottom:none}
+.dh{display:flex;gap:.5rem;align-items:baseline;flex-wrap:wrap}
+.dh .zone{font-weight:650}
+/* The kind of a defect («Скол», «Царапина») is on EVERY row, so it distinguishes nothing — and in
+   --warn it spent the attention budget right next to the banner that actually needs it. */
+.dh .kind{font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-2);font-weight:700}
+.dh .right{margin-left:auto}
+
+.login{max-width:22rem;margin:12vh auto;padding:0 1.1rem}
+.login h1{font-size:22px;margin-bottom:.3rem}
+.login .card-b > *{margin-bottom:.8rem}
+
+/* --- the tenant's mark ------------------------------------------------------------------------- */
+/* Whose CRM is this? The nav answered "nobody's": no mark anywhere, so the first screen of a tool
+   people log into every morning was a bare wordmark. The plate is what makes a dark-drawn lockup
+   survive a light canvas (see --brand-plate). */
+.brandplate{display:inline-flex;align-items:center;justify-content:center;
+  background:var(--brand-plate);border-radius:var(--r-surface);padding:.55rem .8rem}
+.brandplate img{display:block;height:auto;max-width:100%}
+.login .brandhead{margin-bottom:.7rem}
+/* Full width of the form beneath it. It used to be an inline block: flush with the card's left edge but
+   60px short of its right, which reads as a layout bug rather than a decision. A brand block either
+   matches the column it sits on or it is centred in it — never almost-both. */
+.login .brandplate{display:flex;width:100%;padding:1rem 1.1rem}
+/* In the nav the brand is a WORD, not the lockup — see app-nav.tsx for why. It is also the way home,
+   so it gets a hit area and a focus ring, not just a label. The hairline separates it from the tabs:
+   the studio's name and «Заказы» are different KINDS of thing and must not read as one more tab. */
+.brandmark{display:inline-flex;align-items:center;flex-shrink:0;padding:.4rem .1rem;
+  border-radius:8px;text-decoration:none}
+.brandmark:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.brandword{font-weight:700;letter-spacing:-.2px;color:var(--text);white-space:nowrap}
+.appnav-left{display:flex;align-items:center;gap:.9rem;flex:1 1 auto;min-width:0;flex-wrap:wrap}
+.appnav-left .appnav-links{padding-left:.9rem;border-left:1px solid var(--border);flex:0 1 auto}
+/* On a phone the name and three tabs cannot share a line. Rather than let the tabs wrap raggedly
+   around the name, give them their own row — and drop the divider, which only makes sense side by side. */
+@media (max-width:30em){
+  .appnav-left .appnav-links{flex:1 0 100%;padding-left:0;border-left:none}
+}
+
+.back{display:inline-block;font-size:13px;font-weight:600;margin-bottom:.6rem}
+
+/* --- orders list ------------------------------------------------------------------------------ */
+.toolbar{display:flex;gap:.4rem;flex-wrap:wrap;margin:1.2rem 0 .8rem}
+.chip{font-size:13px;font-weight:600;color:var(--text-2);background:var(--surface);
+  border:1px solid var(--border-strong);border-radius:99px;padding:.3rem .75rem}
+@media (hover:hover) and (pointer:fine){.chip:hover{background:var(--surface-2)}}
+.chip .n{color:var(--text-3);margin-left:.15rem}
+.chip[aria-current="page"]{background:var(--text);border-color:var(--text);color:var(--bg)}
+.chip[aria-current="page"] .n{color:var(--bg);opacity:.6}
+
+.olist{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-surface);overflow:hidden}
+/* ONE grid, declared once, worn by the header and every row — so a column cannot drift between the
+   label and the thing it labels. Five columns, and the order is the order of the questions an admin
+   actually asks: what state is this car in · whose car is it · WHAT DO I DO NEXT · who is on it ·
+   how much. The third column is the one this redesign exists for. */
+.olist{--ogrid:8.5rem minmax(0,1.7fr) minmax(0,1.6fr) minmax(0,8rem) minmax(6rem,auto)}
+/* Column headers, Airtable-plain: a label sizes its column and never becomes a sentence. They live on
+   surface-2 so the ledger below reads as ruled paper rather than as a second card. */
+.othead{display:grid;gap:.5rem 1rem;grid-template-columns:var(--ogrid);padding:.5rem 1rem;
+  background:var(--surface-2);border-bottom:1px solid var(--border);
+  font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);white-space:nowrap}
+.othead .r{text-align:right}
+.orow{display:grid;gap:.5rem 1rem;align-items:center;color:var(--text);position:relative;
+  grid-template-columns:var(--ogrid);
+  padding:.6rem 1rem;border-bottom:1px solid var(--border)}
+.orow:last-child{border-bottom:none}
+@media (hover:hover) and (pointer:fine){.orow:hover{background:var(--surface-2)}}
+/* The row whose drawer is open. It is a SELECTION, not a status and not a link — so it takes the one
+   token that means «this is the thing you are interacting with» (--accent), as a rail on the edge
+   rather than a wash, because a full tint would fight the status pill sitting inside the row. */
+.orow.on{background:var(--surface-2);box-shadow:inset 3px 0 0 var(--accent)}
+/* The focus ring belongs to the ROW even though the focus now lands on a link inside it. */
+.orow:has(:focus-visible){outline:2px solid var(--accent);outline-offset:-2px}
+.ocol{min-width:0}
+.oname{font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text);text-decoration:none}
+
+/* --- the next step ---------------------------------------------------------------------------------
+ * The column that turns a ledger into a worklist. Every open order carries exactly ONE next action,
+ * derived from its real state (lib/next-action.ts) — never invented, never a guess. It is set in ink
+ * because it is the sentence the row is saying; the risks under it are the reasons, and they are the
+ * only place colour is spent.
+ *
+ * A delivered, settled order says nothing here. A finished thing has no next step, and writing «—» on
+ * every archived row is the same non-fact as the «Акта нет» this list already learned to stop printing.
+ */
+.onext{font-size:13px;font-weight:600;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* The hour a car is expected. It takes the column the status pill holds elsewhere, because on a
+   booking the TIME is the state — but it is not a next step, so it does not wear `.onext`. A class that
+   means «what to do» has to keep meaning only that. */
+.otime{font-size:14px;font-weight:600;color:var(--text)}
+.orisks{display:flex;gap:.3rem;flex-wrap:wrap;margin-top:.2rem}
+/* A risk badge. Same -weak/-ink pairing as every status in this file: the tint carries the shape, the
+   -ink partner carries the word (4.5:1), because a warning nobody can read is not a warning.
+   Outlined, not filled: down a page of twenty rows a filled badge reads as a block of colour and the
+   eye stops sorting them. */
+.risk{display:inline-flex;align-items:center;gap:.25rem;font-size:11px;font-weight:600;letter-spacing:.01em;
+  padding:.05rem .4rem;border-radius:5px;white-space:nowrap;
+  background:var(--surface);color:var(--text-2);box-shadow:inset 0 0 0 1px var(--border-strong)}
+.risk.warn{background:var(--warn-weak);color:var(--warn-ink);box-shadow:inset 0 0 0 1px var(--warn)}
+.risk.danger{background:var(--danger-weak);color:var(--danger-ink);box-shadow:inset 0 0 0 1px var(--danger)}
+.risk.ok{background:var(--ok-weak);color:var(--ok-ink);box-shadow:inset 0 0 0 1px var(--ok)}
+/* «Click anywhere on the row» without making the row one giant <a> — which it cannot be any more, now
+   that it contains a second link (the plate). The pseudo-element covers the row; the plate sits above
+   it. Same affordance, valid HTML. */
+.ostretch::after{content:'';position:absolute;inset:0;z-index:1}
+/* The plate never wraps away from its car. If the row is tight it is the MODEL that gives way — the
+   plate is the identifier, «Volkswagen Polo» is a detail, and dropping the plate onto its own line is
+   what made this column look ragged in the first place. */
+.ocar{display:flex;align-items:center;gap:.45rem;flex-wrap:nowrap;font-size:13px;margin-top:.15rem;min-width:0}
+.ocar > .muted{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.omaster{font-size:13px}
+.ototal{text-align:right;font-weight:650;white-space:nowrap}
+/* The car's identity line above its history. */
+.carhead{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;margin-top:.35rem}
+/* An empty list is still a screen someone is standing in front of: it says what is empty, and offers
+   the one way out that fits. */
+.empty{display:flex;align-items:center;gap:.8rem;flex-wrap:wrap;padding:1.4rem 0}
+.empty p{margin:0}
+
+/* The pager sits under the list and says where you are, not just how to leave. */
+.pager{display:flex;align-items:center;justify-content:center;gap:.8rem;margin:1rem 0;flex-wrap:wrap}
+.pager-n{font-size:13px;white-space:nowrap}
+
+/* On a phone the five columns become a card, and the reading order changes with them: WHO and WHAT
+   first (that is how the admin finds the row), the state on the same line, then the next step across
+   the full width — it is a sentence, not a cell — then who is on it and what it costs.
+   The column headers are a desktop device; a card does not need them. */
+@media (max-width:44em){
+  .othead{display:none}
+  .orow{grid-template-columns:minmax(0,1fr) auto;padding:.9rem 1rem}
+  .orow > .ocol:nth-child(2){grid-area:1 / 1}
+  .orow > .ocol:nth-child(1){grid-area:1 / 2;justify-self:end}
+  .orow > .ocol:nth-child(3){grid-area:2 / 1 / 3 / 3}
+  .orow > .ocol:nth-child(4){grid-area:3 / 1}
+  .orow > .ocol:nth-child(5){grid-area:3 / 2;justify-self:end;align-self:end}
+  /* …but two rows when there is no next step and no risk, which is every delivered, settled car.
+     Hiding the empty cell is not enough — the row it was assigned to still holds its gaps open, so
+     the card would keep a dead stripe through its middle. The last two cells move up into it. */
+  .orow.silent > .ocol:nth-child(3){display:none}
+  .orow.silent > .ocol:nth-child(4){grid-area:2 / 1}
+  .orow.silent > .ocol:nth-child(5){grid-area:2 / 2;justify-self:end;align-self:end}
+}
+
+/* --- new-order sheet -------------------------------------------------------------------------- */
+.sheet-backdrop{position:fixed;inset:0;background:var(--scrim);display:flex;justify-content:center;
+  align-items:flex-start;padding:1.2rem;z-index:50;overflow-y:auto}
+.sheet{background:var(--surface);border:1px solid var(--border);border-radius:14px;box-shadow:var(--shadow);
+  width:min(40rem,100%);margin:2vh 0;display:flex;flex-direction:column}
+.sheet-h{display:flex;align-items:center;gap:.6rem;padding:.9rem 1.1rem;border-bottom:1px solid var(--border)}
+.sheet-h h2{font-size:15px;font-weight:700}
+.sheet .record-notes{margin:.65rem 0 0}
+.record-note{border-top:1px solid var(--border);padding:.45rem .85rem}
+.record-note-head{display:flex;align-items:baseline;justify-content:space-between;gap:.5rem}
+.record-note-head strong{font-size:12px;color:var(--text-2);overflow-wrap:anywhere}
+.record-note-head .btn{font-size:12px;padding:.2rem .4rem;color:var(--accent-ink);background:transparent;border-color:transparent}
+@media (hover:hover) and (pointer:fine){.record-note-head .btn:hover{text-decoration:underline}}
+.record-note p{margin:.12rem 0;overflow-wrap:anywhere;white-space:pre-wrap}
+.record-note textarea{margin:.35rem 0}
+.record-note .row{margin:.35rem 0 0}
+.sheet-h .btn{margin-left:auto}
+.sheet-b{padding:1.1rem;display:flex;flex-direction:column}
+.sheet-s{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);
+  font-weight:700;margin:1.2rem 0 .5rem}
+.sheet-s:first-child{margin-top:0}
+/* `.sheet-s` was written as a section LABEL and is used as a section WRAPPER, so its shout inherits
+   down onto everything inside it. On the field labels that happens to look right, which is why nobody
+   noticed; on a hint it does not, because a hint is a SENTENCE, and «РОЛЬ ПОТОМ НЕ ПОМЕНЯТЬ — ТОЛЬКО
+   ЗАВЕСТИ ЗАНОВО» is the form raising its voice at the owner over something it is merely explaining.
+   `.faint` never asked to be loud: it sets a colour and a size and inherited the rest. Give it back. */
+.sheet-s .faint{text-transform:none;letter-spacing:0;font-weight:400;font-size:13px}
+/* One rule, not three. The footer is sticky because on a phone the sheet is tall and the button IS the
+   point — it must never scroll out of reach. It wraps because a long total and a long label squeeze
+   each other on a narrow screen, at the exact moment the admin is reading the price back to the client. */
+.sheet-f{display:flex;align-items:center;flex-wrap:wrap;gap:.6rem 1rem;padding:.9rem 1.1rem;
+  border-top:1px solid var(--border);position:sticky;bottom:0;background:var(--surface);
+  border-radius:0 0 var(--r-surface) var(--r-surface)}
+.sheet-f .fixed{margin-left:auto}
+/* A side panel beside an open sheet (the client card beside a booking). The panel is the `.drawer`
+   rendered INSIDE the backdrop, so a click on it never reaches the backdrop and never closes the sheet;
+   it sits above the scrim by DOM order. On a wide screen the sheet steps left so the two do not
+   overlap; on a narrow one the panel simply covers the sheet, and its ✕ brings the sheet back. */
+@media (min-width:64em){
+  .sheet-backdrop.has-side{padding-right:calc(min(27rem,100%) + 1.2rem)}
+}
+.picklist{display:flex;flex-direction:column;border:1px solid var(--border);border-radius:10px;margin-top:.4rem;overflow:hidden}
+
+.pickitem{display:block;width:100%;text-align:left;background:var(--surface);border:none;
+  border-bottom:1px solid var(--border);padding:.55rem .7rem;font:inherit;color:var(--text);cursor:pointer}
+.pickitem:last-child{border-bottom:none}
+@media (hover:hover) and (pointer:fine){.pickitem:hover{background:var(--surface-2)}}
+/* Type-to-filter service picker. The list overlays rather than pushes the row below it, and scrolls
+   past a handful of services instead of growing the sheet. */
+.combobox{position:relative}
+.combobox>input{width:100%}
+.combobox-list{position:absolute;top:calc(100% + .3rem);left:0;right:0;z-index:20;margin-top:0;
+  background:var(--surface);max-height:16rem;overflow-y:auto}
+.pickgroup{padding:.35rem .7rem;background:var(--surface-2);color:var(--text-2);font-size:.8rem;
+  font-weight:600;border-bottom:1px solid var(--border);position:sticky;top:0}
+/* A car found by its number leads with that number — it is what the admin just typed and is checking. */
+.plateitem{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
+.danger-text{color:var(--danger-ink);font-size:12.5px;font-weight:600}
+
+/* --- the shell -------------------------------------------------------------------------------------
+ * A RAIL, a WORKSPACE and a DRAWER — the shape every operational tool in the reference set converges
+ * on (Attio, Linear, GlossGenius), and the reason is not fashion. A horizontal nav spends the scarce
+ * axis (vertical) on chrome and gives the list nowhere to grow sideways; a rail spends the abundant
+ * axis, holds a dozen destinations without wrapping, and — the actual point — leaves the right edge
+ * free for the drawer. The drawer is what turns a list into a workspace: you inspect a car without
+ * leaving the queue you are working through.
+ *
+ * The rail is one column of nav, not a second brand surface. Depth is still borders, never shadows.
+ */
+.shell{display:grid;grid-template-columns:15rem minmax(0,1fr);min-height:100vh}
+.shellmain{min-width:0}
+
+.appside{display:flex;flex-direction:column;gap:.15rem;padding:.8rem .6rem;
+  border-right:1px solid var(--border);background:var(--surface);position:sticky;top:0;height:100vh;overflow-y:auto}
+.appside .brandmark{margin:.1rem .3rem 1rem;font-size:15px}
+/* A section label, not a link — it names a group of destinations («РАБОТА», «СТУДИЯ») so twelve items
+   read as three shelves instead of one wall. The hairline above it is what makes «shelf» literal: without
+   a rule the 10.5px label alone was too quiet to divide the list, and the groups read as one column. */
+.side-s{font-size:10.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--text-3);
+  padding:1.1rem .55rem .35rem;margin-top:.5rem;border-top:1px solid var(--border)}
+.side-s:first-of-type{padding-top:.2rem;margin-top:0;border-top:none}
+/* «Помощь» has no title of its own, so nothing detached it from «Студия» — it read as the last item of
+   that group. Pin the title-less group to the BOTTOM (right above «Выход») and rule it off: help is not a
+   work section, and the bottom is where the eye already looks for it. The selector is `.side-track >`,
+   NOT `.appside >`: the groups' DOM parent is `.side-track` (it is `display:contents`, so they lay out as
+   `.appside`'s flex items, but `>` matches the real parent). `margin-top:auto` moves here from `.side-foot`
+   so the help group and «Выход» sit together at the bottom instead of splitting the free space. */
+.side-track > nav:last-of-type{margin-top:auto;border-top:1px solid var(--border);padding-top:.5rem}
+.appnav-link{display:flex;align-items:center;gap:.5rem;padding:.42rem .55rem;border-radius:8px;
+  font-size:14px;font-weight:500;color:var(--text-2);text-decoration:none;white-space:nowrap}
+@media (hover:hover) and (pointer:fine){.appnav-link:hover{background:var(--surface-2);color:var(--text)}}
+/* «You are here» is ink, exactly as the primary button is ink — same reason: it is the strongest
+   neutral we own, and --accent is spoken for (it means «you may click this»). */
+.appnav-link.active{background:var(--text);color:var(--bg);font-weight:600}
+/* A count riding a nav item — «Заявки 3». It is the only number in the rail, so it must not shout:
+   it is a fact, not an alarm, and the alarm lives on the screen it points at. */
+.side-n{margin-left:auto;font-size:11.5px;font-weight:700;font-variant-numeric:tabular-nums;
+  color:var(--text-3);background:var(--surface-2);border-radius:99px;padding:.05rem .35rem;min-width:1.2rem;text-align:center}
+.appnav-link.active .side-n{background:rgba(255,255,255,.16);color:var(--bg)}
+.side-foot{padding-top:.8rem;border-top:1px solid var(--border);display:flex;
+  align-items:center;gap:.5rem}
+.side-who{min-width:0;flex:1}
+.side-who b{display:block;font-size:12.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.side-who span{font-size:11px;color:var(--text-3)}
+/* Invisible on a desktop: the rail lays its groups out as if this wrapper were not in the DOM. It
+   exists for the phone, where it becomes the one thing that scrolls. */
+.side-track{display:contents}
+
+/* On a phone the rail lies down: a 15rem column on a 390px screen is not a rail, it is the screen.
+   Brand keeps its own line; every destination goes into ONE strip that scrolls sideways under the
+   thumb, «Выход» last.
+ *
+ * The strip has to be a real flex row all the way down — that is the whole fix. The previous rule
+ * turned only `.appside` sideways and left the <nav> groups as blocks, so their links kept stacking
+ * vertically: eight destinations became ragged columns 132px tall, and the two that landed past the
+ * right edge — «Помощь» and «Выход» — could not be reached at all, because nothing scrolled. The
+ * manual we deliberately left open without a password, for the man standing at the car with his
+ * phone, had no link on a phone.
+ *
+ * The strip bleeds into the shell's padding (negative margin + matching padding) so the last item
+ * can scroll clear of the edge, and so a cut-off item is visible at the boundary — that sliver IS
+ * the affordance. We hide the scrollbar itself: on the phones this is for, there is no scrollbar to
+ * see, only a thumb to swipe. */
+@media (max-width:60em){
+  .shell{grid-template-columns:minmax(0,1fr)}
+  /* `align-self:start` matters: `.shell` is a grid with `min-height:100vh`, and once it is a single
+     column the rail is a ROW of that grid — stretch would hand it a share of the leftover height and
+     the bar would stand 181px tall on a short page, chrome eating the screen it just freed. */
+  .appside{position:static;height:auto;align-self:start;flex-direction:column;align-items:stretch;
+    gap:.45rem;border-right:none;border-bottom:1px solid var(--border);padding:.55rem .7rem;overflow:visible}
+  .appside .brandmark{margin:0;align-self:flex-start}
+  .side-s{display:none}
+  .side-who{display:none}
+
+  .side-track{display:flex;flex-direction:row;align-items:center;gap:.3rem;
+    overflow-x:auto;scrollbar-width:none;margin:0 -.7rem;padding:0 .7rem;
+    /* What the shell's `scrollIntoView` treats as «in view». Without it the active item is scrolled
+       to exactly flush with the edge — visible, and looking every bit as cut off as if it were not. */
+    scroll-padding-inline:1.6rem}
+  .side-track::-webkit-scrollbar{display:none}
+  /* Nothing in the strip may shrink or wrap — items keep their size and the strip scrolls instead. */
+  .side-track > *,.side-track .appnav-link{flex:0 0 auto}
+  .side-track nav{display:flex;flex-direction:row;gap:.3rem}
+  .appnav-link{padding:.4rem .7rem}
+  /* Last in the strip, not pinned to a corner: `margin-left:auto` inside a scroller pushes the item
+     out of reach instead of to the edge. */
+  .side-foot{margin:0 0 0 .35rem;padding:0;border-top:none}
+  /* The bottom-pin and rule are a desktop-column idea; on the horizontal strip they would shove the
+     help group off its baseline and draw a stray line. Reset them. */
+  .side-track > nav:last-of-type{margin-top:0;border-top:none;padding-top:0}
+}
+
+/* --- the workspace ---------------------------------------------------------------------------------
+ * Wider than `.wrap` and NOT centred. A centred column is right for prose (see `.help`); a queue of
+ * cars is read left-to-right along its columns, and centring it puts the status — the thing being
+ * scanned — in a different place on every screen width.
+ */
+.work{padding:1.4rem 1.4rem 4rem;max-width:88rem}
+/* The line that says where you are and what you may do here. Title left, actions right, and the
+   count under the title as a fact rather than a KPI card. */
+.workh{display:flex;align-items:flex-start;justify-content:space-between;gap:1rem;flex-wrap:wrap;margin-bottom:1rem}
+.workh h1{font-size:22px}
+.workh .right{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap}
+@media (max-width:44em){.work{padding:1.1rem 1rem 4rem}}
+
+/* Saved views. These are the STATUS buckets and nothing else, and that is a deliberate limit: a view
+   the server cannot filter by is a view that lies the moment the studio outgrows one page. (The
+   «needs attention» view people ask for is the whole of /today, which is built from endpoints that
+   count the entire shop.) Rendered as a segmented bar, so switching a view does not look like
+   pressing a button — `.chip` already carries the ink «selected» state. */
+.views{display:flex;gap:.3rem;flex-wrap:wrap;align-items:center;margin:0 0 .9rem}
+
+/* On a phone a row of chips stops wrapping and starts SCROLLING — the same strip the rail became, for
+   the same reason and by the same means. Wrapping is what turned five filters into two rows and ten
+   contents entries into four: a bar whose whole job is to be glanced at was spending a quarter of the
+   screen on itself, above the very thing it filters.
+ *
+ * The strip bleeds into the workspace padding (negative margin + matching padding) so the last chip can
+ * scroll clear of the edge, and so a half-cut chip stays visible at the boundary — that sliver IS the
+ * affordance. `scroll-padding-inline` is what the components' `scrollIntoView` treats as «in view», so
+ * the active chip lands with air around it rather than flush against the glass.
+ *
+ * The manual's contents (`.helptoc`) gets the same treatment, but its rules live NEXT TO ITS OWN
+ * definition further down rather than here — a media query adds no specificity, so a block written
+ * here would simply lose to `.helptoc{flex-wrap:wrap}` declared two hundred lines later. It did lose,
+ * once, silently: the filters straightened out and the contents went on wrapping into four rows. */
+@media (max-width:44em){
+  .views{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;scroll-padding-inline:1.6rem;
+    /* Bleeds by exactly the workspace's own phone padding — 1rem. */
+    margin-left:-1rem;margin-right:-1rem;padding-left:1rem;padding-right:1rem}
+  .views::-webkit-scrollbar{display:none}
+  .views > *{flex:0 0 auto}
+  /* SCOPED to the strip, not `.chip` at large. The filter chips must not wrap — a wrapped chip
+     breaks the one-line scroller. But `.chiplist .chip` in the booking and act sheets is NOT a
+     scroller and carries long labels («Комплексная химчистка · 180 мин»); an unscoped nowrap there
+     stops it wrapping and pushes the sheet wider than the phone — the very overflow this series
+     exists to kill. */
+  .views .chip{white-space:nowrap}
+}
+
+/* --- owner dashboard -------------------------------------------------------------------------- */
+.dashhead{display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;margin-bottom:.2rem}
+/* ONE ruled band, not six floating tiles.
+ *
+ * Six bordered boxes in a row is the single most recognisable shape in generic-SaaS admin design, and
+ * it is not merely a look: a tile is a CARD, a card says «I am a separate thing», and six separate
+ * things carrying one period's figures is a lie about the data — revenue, margin and materials are
+ * three views of one number. Ruled into a single strip they read as what they are: a row of a ledger.
+ * (This is the Attio rule the rest of the file already obeys — depth from borders, and don't make a
+ * card out of something that is not a card.) */
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));margin:1rem 0 1.4rem;
+  background:var(--surface);border:1px solid var(--border);border-radius:var(--r-surface);overflow:hidden}
+/* The rule between figures is an inset shadow, not a border: a border on a wrapping grid item draws
+   itself on the first cell of every row, and the strip grows a ladder down its left edge. */
+.kpi{padding:.75rem 1rem;box-shadow:inset 1px 0 0 var(--border)}
+.kpi:first-child{box-shadow:none}
+.kpi-l{font-size:12px;color:var(--text-3)}
+/* Tabular, and it is not decoration: the owner reads this strip by comparing figures down a column
+   week to week, and proportional digits make «31 500» and «11 500» different widths. */
+.kpi-v{font-size:20px;font-weight:600;letter-spacing:-.4px;margin-top:.15rem}
+.kpi-v.strong{color:var(--text);font-weight:700}
+.dashgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr));gap:1rem;align-items:start}
+.dashgrid .card{margin:0}
+.tgcard{margin:0 0 1rem}
+.tgcard .card-b{display:flex;align-items:center;gap:.8rem;flex-wrap:wrap}
+td.right,th.right{text-align:right}
+
+/* --- calendar --------------------------------------------------------------------------------- */
+.calhead{display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;flex-wrap:wrap;margin-bottom:1rem}
+.daytotals{display:flex;flex-wrap:wrap;gap:.2rem 1rem;margin-top:.35rem;font-size:13px;color:var(--text-2)}
+.daytotals b{color:var(--text);font-weight:650}
+.calnav{display:flex;gap:.35rem;align-items:center;flex-wrap:wrap}
+.calnav-sep{width:1px;height:1.4rem;background:var(--border-strong);margin:0 .3rem}
+
+/* --- mini-month navigator (sidebar, desktop only) ---------------------------------------------
+   A compact month grid living in the APP SIDEBAR, directly under the brand mark — not a column of
+   its own beside the day grid (that read as a dead panel with the grid squeezed next to it; the
+   owner's call was «under the brand mark, not there»). `.side-minimonth` is the sidebar slot
+   (`app-shell.tsx`, day view of `/calendar` only); `.minimonth` itself is unchanged in every other
+   respect — only `width` moved from a fixed 15rem (its old standalone column) to filling whatever
+   the rail gives it, capped so it never outgrows its old footprint on a wider strip. Hidden at the
+   phone breakpoint below: on a phone the ←/Сегодня/→ chips do the navigating, and the rail is
+   already the horizontal nav strip — a month block there would fight it, not sit under it. */
+.side-minimonth{margin:0 .3rem .8rem}
+@media (max-width:44em){.side-minimonth{display:none}}
+.minimonth{width:100%;max-width:15rem;background:var(--surface);border:1px solid var(--border);border-radius:var(--r-surface);
+  padding:.6rem;font-size:13px}
+.minimonth-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:.5rem}
+.minimonth-title{font-weight:650}
+/* Стрелки стали КНОПКАМИ (листают месяц на месте, а не уводят в календарь), поэтому здесь сброс:
+   браузерная кнопка приносит свой фон, рамку, отступы и шрифт. */
+.minimonth-arr{display:inline-flex;align-items:center;justify-content:center;width:1.6rem;height:1.6rem;
+  border-radius:var(--r-control);color:var(--accent);text-decoration:none;font-size:16px;line-height:1;
+  background:none;border:0;padding:0;cursor:pointer;font-family:inherit}
+@media (hover:hover) and (pointer:fine){.minimonth-arr:hover{background:var(--surface-2)}}
+.minimonth-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:1px}
+.minimonth-wd{text-align:center;font-size:11px;color:var(--text-3);padding:.2rem 0}
+.minimonth-blank{aspect-ratio:1}
+.minimonth-day{display:flex;align-items:center;justify-content:center;aspect-ratio:1;border-radius:var(--r-control);
+  color:var(--text);text-decoration:none;font-variant-numeric:tabular-nums}
+@media (hover:hover) and (pointer:fine){.minimonth-day:hover{background:var(--surface-2)}}
+/* today: an accent ring (the -ink for the numeral, so it stays legible). sel: the accent-weak fill,
+   the same «selected» role the chips and slots already use — no new colour. */
+.minimonth-day.today{box-shadow:inset 0 0 0 1px var(--accent);color:var(--accent-ink)}
+.minimonth-day.sel{background:var(--accent-weak);color:var(--accent-ink);font-weight:650}
+
+.calgrid{display:grid;border:1px solid var(--border);border-radius:var(--r-surface);overflow:hidden;background:var(--surface)}
+.calcorner{background:var(--surface-2);border-bottom:1px solid var(--border);border-right:1px solid var(--border)}
+.calposth{background:var(--surface-2);border-bottom:1px solid var(--border);border-right:1px solid var(--border);
+  padding:.5rem .6rem;font-size:13px;font-weight:650;position:sticky;top:0}
+.calposth:last-child{border-right:none}
+
+.calaxis{position:relative;border-right:1px solid var(--border)}
+.caltick{position:absolute;left:0;right:0;font-size:11px;color:var(--text-3);text-align:right;padding-right:.4rem;
+  transform:translateY(-.55em);border-top:1px solid transparent}
+/* Последняя отметка стоит на нижней кромке сетки, и сдвиг на полстроки уводил половину подписи за
+   `overflow:hidden` рамки — «21:00» читалось обрезанным. Она целиком встаёт НАД своей линией. */
+.caltick:last-child{transform:translateY(-100%)}
+
+.calcol{position:relative;border-right:1px solid var(--border)}
+.calcol:last-child{border-right:none}
+/* A slot may render as a <button> (admin, clickable) or a <div> (read-only); the reset keeps both
+   looking identical until hovered. */
+.calslot{position:absolute;left:0;right:0;display:block;width:100%;margin:0;padding:0;appearance:none;
+  background:transparent;border:none;border-top:1px solid var(--border);font:inherit;color:inherit}
+.calslot:nth-child(odd){background:var(--surface-2)}
+.calslot.live{cursor:pointer}
+@media (hover:hover) and (pointer:fine){.calslot.live:hover{background:var(--accent-weak);box-shadow:inset 0 0 0 1px var(--accent)}}
+.calslot.live:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+
+/* Multi-select service chips in the booking sheet.
+   SCOPED to .chiplist on purpose. Unscoped, this block sat 100 lines below the filter chip and
+   silently overrode it: the toolbar filters lost their white fill and their strong border, and — worse
+   — `.chip:hover` was declared twice, so the second one won and hovering a filter did nothing at all.
+   Two different objects (filter a list / pick a service) must not share a selector. */
+.chiplist{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.2rem}
+.chiplist .chip{display:inline-flex;align-items:center;gap:.3rem;padding:.35rem .6rem;border-radius:999px;font-size:13px;
+  font-weight:400;cursor:pointer;background:var(--surface-2);border:1px solid var(--border);color:var(--text)}
+@media (hover:hover) and (pointer:fine){.chiplist .chip:hover{background:var(--surface-2);border-color:var(--border-strong)}}
+.chiplist .chip.on{background:var(--accent-weak);border-color:var(--accent);color:var(--accent-ink)}
+.chiplist .chip.on .faint{color:var(--accent-ink);opacity:.75}
+
+/* Ярус выбранных услуг в листе брони. Живёт отдельно от `.chiplist`, потому что фильтру не
+   подчиняется и читается как «вот что уже в брони», а не «вот что можно выбрать». */
+.chosen-services{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem;margin:.5rem 0}
+/* The accent «selected» look is scoped to `.chiplist .chip.on`, but the chosen row lives outside
+   `.chiplist` — repeat it here so a picked service reads as picked in both places, not neutral up
+   top and accented below. */
+.chosen-services .chip.on{background:var(--accent-weak);border-color:var(--accent);color:var(--accent-ink)}
+.chosen-services .chip.on .faint{color:var(--accent-ink);opacity:.75}
+.chosen-services .chip{display:inline-flex;align-items:center;gap:.3rem}
+.chosen-services .chip button{background:none;border:none;padding:0 0 0 .2rem;cursor:pointer;
+  color:inherit;font-size:inherit;line-height:1}
+/* An open-price chip's amount box: narrow and inline (the global `input` is `width:100%`, meant for a
+   form column, not a chip row) and wrapped WITH its chip so a line-wrap never strands the box a row
+   away from the service it prices. */
+.chosen-open-price{display:inline-flex;align-items:center;gap:.35rem}
+.chosen-open-price input{width:7.5rem;flex:0 0 auto;padding:.3rem .5rem;font-size:13px}
+
+.calbk{position:absolute;left:3px;right:3px;border-radius:7px;padding:.25rem .4rem;overflow:hidden;
+  border:1px solid var(--border-strong);background:var(--surface-2);font-size:12px;line-height:1.25}
+/* Время и деньги в ОДНОЙ строке: на получасовой карточке (44 px) видны только две строки, и цена
+   обязана попасть в первую. `baseline` — чтобы цифры сидели на одной линии при разных кеглях. */
+.calbk-t{display:flex;align-items:baseline;justify-content:space-between;gap:.3rem;font-size:11px;font-weight:700}
+.calbk-m{font-weight:650;white-space:nowrap}
+/* Чем заплатили. Мельче суммы и приглушённее: это уточнение к ней, а не вторая цифра. `nowrap` —
+   чтобы «НАЛ+БЕЗН» не переносился по плюсу и не съедал вторую строку на получасовой броне. */
+.calbk-pm{font-size:9.5px;font-weight:700;letter-spacing:.03em;color:var(--text-3);white-space:nowrap}
+.calbk-c{font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.calbk-v{display:flex;align-items:center;gap:.25rem;font-size:11px;min-width:0}
+.calbk-v > .muted{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+/* Услуга: приглушённее клиента, но не как заметка — это то, ЧТО делают, а не просьба клиента. */
+.calbk-s{font-size:11px;color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Заметка к визиту. Высоту не ограничиваем: `.calbk` уже overflow:hidden, поэтому на короткой броне
+   строка просто не помещается и вёрстку не рвёт. */
+.calbk-n{font-size:11px;color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Ручка длительности: видимая полоска 3 px, зона касания 20 px — в три пикселя пальцем не попасть.
+   `touch-action:none` обязателен: без него браузер считает вертикальный жест прокруткой страницы, и
+   ручка не сдвинется вовсе. Наводкой полоска проявляется на десктопе; на тач-устройстве наведения
+   нет, поэтому там она видна всегда — иначе о ней невозможно узнать. */
+/* Ширина — 72 px по центру, а не во всю карточку: полоса во всю ширину накрывала бы низ карточки
+   целиком, и клик «открыть запись» по нижней трети переставал бы работать. */
+.calbk-grip{position:absolute;left:50%;transform:translateX(-50%);width:72px;max-width:80%;
+  bottom:-6px;height:20px;cursor:ns-resize;touch-action:none;z-index:2}
+.calbk-grip::after{content:'';position:absolute;left:50%;bottom:6px;width:28px;height:3px;
+  transform:translateX(-50%);border-radius:2px;background:var(--text-3);opacity:0;transition:opacity .12s}
+@media (hover:hover) and (pointer:fine){.calbk.live:hover .calbk-grip::after{opacity:.75}}
+@media (hover:none){.calbk-grip::after{opacity:.55}}
+.calbk.dimmed{opacity:.5}
+/* `touch-action:none` обязателен, иначе браузер считает вертикальный жест прокруткой и записи на
+   планшете не сдвинуть вовсе — ровно то, чем болел HTML5-перенос, который касания не понимал совсем.
+   Цена названа и принята: прокрутку страницы нельзя начать пальцем С КАРТОЧКИ.
+   Выделение подавляем ЗДЕСЬ, а не `preventDefault()` в `pointerdown`: атрибут `draggable` подавлял
+   его нативно, и без замены протаскивание через три колонки красит имена и суммы, а на планшете
+   добавляет длинный тап с лупой. Гасить событие вместо этого значило бы задеть заодно фокус и клик,
+   то есть открытие записи. */
+.calbk.live{cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.calbk.live:active{cursor:grabbing}
+/* Пока карточку ведут, она едет над соседями: иначе на плотной сетке она уезжает ПОД следующую
+   запись и человек теряет из виду то, что держит в руке. Рамка, а не тень: тень занята полосой
+   оплаты, и гасить ответ про деньги посреди жеста нельзя. */
+.calbk.moving{z-index:3;cursor:grabbing;outline:2px solid var(--accent);outline-offset:-1px}
+/* Наведение подсвечивает карточку РАМКОЙ, а не тенью: `box-shadow` теперь занят полосой оплаты, и
+   перекрыть его значило бы гасить ответ про деньги ровно в тот момент, когда админ тянется к записи
+   мышью. `outline` следует border-radius карточки, поэтому выглядит так же, как выглядела тень. */
+@media (hover:hover) and (pointer:fine){.calbk.live:hover{filter:brightness(1.04);outline:1px solid var(--accent);outline-offset:-1px}}
+/* Status colour: the tinted BACKGROUND, using the shared tokens. The left bar used to repeat it and
+   now says something else entirely — see the pay-* rules below.
+   CONFIRMED is the majority of the grid, so it must be the QUIET one — it was --accent-weak, i.e. the
+   identical fill that `.calslot.live:hover` paints on an empty slot. Every booking on the grid read as
+   a highlighted slot. Confirmed is now neutral: colour is spent only on the exceptions (here /
+   no-show / cancelled), which is the whole point of having it. */
+.calbk.st-request{background:var(--hatch);color:var(--text-2)}
+.calbk.st-confirmed{background:var(--surface-2)}
+.calbk.st-arrived{background:var(--ok-weak)}
+.calbk.st-no_show{background:var(--warn-weak)}
+.calbk.st-cancelled{background:var(--danger-weak)}
+
+/* Левая полоса — ДЕНЬГИ, и только они. Раньше она дублировала фон, то есть повторяла статус второй
+   раз; теперь фон отвечает на «приехал ли клиент», а полоса — на «заплатил ли». Записи без заказа
+   полосы не достаётся: денег ещё не существует, и серая читалась бы как «открыт и не оплачен».
+   Серый у заказа без платежей, а не красный: у юрлица расчёт идёт по счёту, и «платежей нет» там —
+   обычный ход дела, а не долг.
+
+   ЧТО НЕЯВКА И ОТМЕНА ЧИТАЮТСЯ ТОЛЬКО ФОНОМ — РЕШЕНО, А НЕ УПУЩЕНО (поднято Codex, подтверждено 02.09).
+   Вернуть им статусную полосу значило бы, что полоса означает разное в зависимости от наличия заказа —
+   ровно та двусмысленность, ради ухода от которой всё и делалось. К тому же на обычном экране их не
+   видно: они показываются флагом.
+   Полоса у них всё же БЫВАЕТ: `ARRIVED → CANCELLED` разрешён, поэтому отменённая запись может нести
+   заказ, и тогда её полоса говорит про деньги — что и нужно, ведь по отменённой машине могли заплатить
+   и придётся возвращать. */
+.calbk.pay-none{box-shadow:inset 3px 0 0 var(--text-3)}
+.calbk.pay-partial{box-shadow:inset 3px 0 0 var(--warn)}
+.calbk.pay-full{box-shadow:inset 3px 0 0 var(--ok)}
+
+.calbk.pay-full:not(.dimmed){background:var(--paid-weak)}
+
+/* --- the now-line --------------------------------------------------------------------------------
+   Ink, not the customary red: red is --danger here and it already says «this one owes money». A clock
+   is not a danger, and a colour that says two things says neither — the same trap the blue status was
+   in. Ink is the strongest neutral we have, so it reads as a ruler laid across the day.
+   pointer-events:none is load-bearing: the line covers three columns of bookable slots, and an admin
+   must be able to click straight through it — including mid-drag, when it would otherwise swallow the
+   drop. */
+.calnow,.calnow-t{position:relative;pointer-events:none;z-index:2}
+.calnow-l{position:absolute;left:0;right:0;height:0;border-top:1.5px solid var(--text);
+  box-shadow:0 0 0 .5px var(--bg)}
+/* A dot on the leading edge: at a glance it separates «the current time» from a mere slot rule. */
+.calnow-l::before{content:'';position:absolute;left:-3px;top:-3.75px;width:6px;height:6px;
+  border-radius:50%;background:var(--text)}
+/* The clock sits in the gutter, where the hours already are, and takes the ink treatment so it is
+   plainly the label OF the line and not one more tick on the axis. */
+.calnow-b{position:absolute;right:.3rem;transform:translateY(-50%);background:var(--text);color:var(--bg);
+  font-size:10.5px;font-weight:700;letter-spacing:.02em;padding:.08rem .3rem;border-radius:4px;white-space:nowrap}
+
+.calweek{display:flex;flex-direction:column}
+
+/* Booking status pill (mirrors the calendar card colours — same ladder, same reasoning). */
+.pill.st-request{background:var(--surface-2);color:var(--text-2)}
+.pill.st-confirmed{background:var(--surface-2);color:var(--text);box-shadow:inset 0 0 0 1px var(--border-strong)}
+.pill.st-arrived{background:var(--ok-weak);color:var(--ok-ink)}
+.pill.st-no_show{background:var(--warn-weak);color:var(--warn-ink)}
+.pill.st-cancelled{background:var(--danger-weak);color:var(--danger-ink)}
+
+/* Definition list in the booking detail sheet: label / value in two columns. */
+.deflist{display:grid;grid-template-columns:auto 1fr;gap:.45rem .8rem;margin:.9rem 0 0;font-size:14px}
+.deflist dt{color:var(--text-3);font-size:12.5px}
+.deflist dd{margin:0}
+
+/* --- receipt in the booking sheet -------------------------------------------------------------- */
+/* Ruled lines, right-aligned money, a total that sits apart. The admin is comparing this against what
+   the client just said out loud, so the digits must line up (tabular) and the total must not hide. */
+.receipt{margin-top:.2rem}
+.rline{display:flex;justify-content:space-between;gap:1rem;padding:.45rem 0;
+  border-bottom:1px solid var(--border);font-size:14px}
+.rline > span:last-child{white-space:nowrap;font-weight:500}
+.rtotal{display:flex;justify-content:space-between;gap:1rem;padding:.6rem 0 0;font-weight:600}
+
+.reprice-line{display:flex;flex-direction:column;gap:.1rem;padding:.45rem 0;border-bottom:1px solid var(--border)}
+.reprice-line:last-child{border-bottom:none}
+.reprice-line > span:last-child{font-weight:500}
+.reprice-line.total{font-weight:600}
+
+/* Incoming requests panel: the raw note, then a row per request with confirm/reject. */
+.reqnote{white-space:pre-wrap;font:inherit;font-size:13px;background:var(--surface-2);border-radius:8px;
+  padding:.6rem .8rem;margin:0 0 1rem;color:var(--text-2)}
+/* Inside a request row the note is the row's content, not a block above it. */
+.reqrow-body .reqnote{margin:.35rem 0 0}
+/* A request is the one row on screen that is NOT settled yet, and the hatch says so before a word is
+   read. It lives here rather than on the calendar card because a request holds no post by design, so
+   it never appears in the grid at all — the panel is where it actually waits. */
+.reqrow{display:flex;gap:1rem;align-items:flex-start;padding:.75rem .8rem;border-bottom:1px solid var(--border);
+  background:var(--hatch);border-left:3px solid var(--border-strong);border-radius:6px;margin-bottom:.5rem}
+.reqrow:last-child{border-bottom:1px solid var(--border);margin-bottom:0}
+/* min-width:0 or a long comment/phone shoves «Подтвердить» and «Отклонить» off the sheet. */
+.reqrow-body{flex:1;min-width:0;font-size:14px;display:flex;flex-direction:column;gap:.15rem}
+.reqrow-actions{display:flex;gap:.4rem;flex-shrink:0}
+
+/* Строка панели отсутствий. Такой же раскладки, что и заявка (тело слева, действия справа,
+   `min-width:0` против длинного примечания), но БЕЗ штриховки и левой полосы: заявка — незакрытое
+   дело, а «Пётр на месте» — просто состояние дня, и рисовать его как незакрытое дело значило бы
+   врать формой. */
+.absrow{display:flex;gap:1rem;align-items:flex-start;padding:.6rem .2rem;border-bottom:1px solid var(--border)}
+.absrow:last-child{border-bottom:0}
+.absrow-body{flex:1;min-width:0;font-size:14px}
+.absrow-actions{display:flex;gap:.4rem;flex-shrink:0}
+
+@media (max-width:52em){
+  .calgrid{overflow-x:auto}
+}
+
+/* --- motion ---------------------------------------------------------------------------------------
+ * Almost nothing here moves, and that is the decision, not an omission. This screen is worked hundreds
+ * of times a day: a row, a chip, a slot, a status. Animating what someone touches a hundred times makes
+ * a dense instrument feel slow — the animation is only ever seen as a delay. So the list does not fade
+ * in, the grid does not slide, the plate does not bounce.
+ *
+ * What DOES move is the two things that are feedback rather than decoration:
+ *   1. a press, because the hand needs to know the tap landed — often a wet hand, on a phone, next to a car;
+ *   2. a sheet, because something that appears out of nothing reads as a glitch rather than an arrival.
+ */
+:root{--ease-out:cubic-bezier(.23,1,.32,1)}
+
+@media (prefers-reduced-motion:no-preference){
+  /* Colour settles; the press is instant to start and quick to finish. Never `transition: all` — that
+     would animate the layout properties too, and those are the ones that cost frames. */
+  .btn,.chip,.pickitem,.plate-live,.appnav-link{
+    transition:transform 140ms var(--ease-out),background-color 120ms ease,border-color 120ms ease,box-shadow 120ms ease}
+  /* `.plate-live` and `.appnav-link` were in the transition above and in no `:active` rule below — a
+     transform that was declared, paid for, and never fired. The press feedback the line above was
+     written to carry simply never reached them.
+     They earn it on the same grounds the buttons did: the hand has to know the tap landed, and it is
+     often a wet hand, on a phone, standing at a car. The nav is now a strip you push with a thumb. */
+  .btn:active:not(:disabled),.chip:active,.pickitem:active,
+  .plate-live:active,.appnav-link:active{transform:scale(.97)}
+
+  /* The overlay arrives; it does not blink into being. Enter only — an exit would need the element to
+     outlive its own unmount, which is a JS problem, and not one worth solving for 160ms.
+     Scale from .97, never from 0: nothing in the world appears out of nothing. Origin stays centred —
+     it is a modal, not a popover hanging off a trigger.
+     The curve is the house one: the built-in `ease-out` is the weaker stock curve, and the token
+     exists precisely so that nothing in the app quietly falls back to it. */
+  .sheet-backdrop{opacity:1;transition:opacity 160ms var(--ease-out)}
+  @starting-style{.sheet-backdrop{opacity:0}}
+  .sheet{opacity:1;transform:none;transition:opacity 200ms var(--ease-out),transform 200ms var(--ease-out)}
+  @starting-style{.sheet{opacity:0;transform:scale(.97)}}
+}
+
+/* Touch, not mouse. This screen is filled standing next to the car, often one-handed — and every
+   control shipped at 30-38px, under the 44px a fingertip needs. Gated on a coarse pointer so the
+   desktop stays the dense instrument it is meant to be. */
+@media (pointer:coarse){
+  .btn,.appnav-link,.pickitem{min-height:44px}
+  .btn{display:inline-flex;align-items:center;justify-content:center}
+  .appnav-link{display:flex;align-items:center}
+  /* Checkbox and radio excluded: 44px is what a FINGER must be able to hit, not how big a tick should
+     be drawn. The hit target is the whole `<label>`, which carries the height instead. */
+  input:not([type=checkbox]):not([type=radio]),select,textarea{min-height:44px}
+  label:has(> input[type=checkbox]),label:has(> input[type=radio]){min-height:44px}
+
+  /* A CHIP IS NOT A BUTTON, and this rule used to treat it as one.
+   *
+   * 44px is a statement about what a FINGER has to be able to hit. It is not a statement about how big
+   * the thing has to LOOK — and a chip carries a fully round radius (99px), so stretching it to 44
+   * stopped making it a chip and started making it a balloon. On «Заказы» five of them ate two rows;
+   * on the manual's contents ten of them ate FOUR, 202px, a quarter of the phone before the first word.
+   *
+   * So the chip keeps a chip's height and grows an invisible hit area instead: `::after` reaches the
+   * full 44px above and below, and because it is a child of the chip, a finger landing on it lands on
+   * the chip. What the eye gets is the size the design asked for; what the thumb gets is the size the
+   * hand needs. The gap widens to .55rem so the hit areas of two rows cannot overlap. */
+  .chip{position:relative;display:inline-flex;align-items:center;justify-content:center;min-height:34px}
+  .chip::after{content:'';position:absolute;left:0;right:0;top:50%;height:44px;transform:translateY(-50%)}
+  /* `.chosen-services` (booking sheet) is the one place a `.chip` stopped being atomic: it now wraps a
+     NAME and a SEPARATE «Убрать» button rather than being the whole clickable thing. The `::after`
+     above still fires for it — `.chosen-services .chip` matches `.chip` — and with no `z-index` of its
+     own it paints OVER that button, so a tap dead-centre on «Убрать» hit-tests to the parent chip
+     instead. This is exactly the shape of mistake the hover rule above got burned by once already: an
+     UNSCOPED chip rule reaching into a chip that is no longer what it used to be. Kill it, scoped, only
+     here — the flat `.chiplist` chip below this block is still one atomic button and must keep its own
+     44px band exactly as written above. */
+  .chosen-services .chip::after{content:none}
+  /* «Убрать» earns its OWN 44px band instead, centred on the small ✕ glyph — same bargain as the chip
+     itself: small to the eye («Полировка кузова · 120 мин ✕» must not read as two buttons glued
+     together), 44px to the thumb. */
+  .chosen-services .chip-remove{position:relative;display:inline-flex;align-items:center;justify-content:center}
+  .chosen-services .chip-remove::after{content:'';position:absolute;top:50%;left:50%;
+    width:44px;height:44px;transform:translate(-50%,-50%)}
+  .views,.chiplist{gap:.55rem}
+  /* The strip is a horizontal scroller (`overflow-x:auto`), and that forces `overflow-y` to `auto`
+     too — so the 44px `::after` above, which reaches 5px past a 34px chip, gets CLIPPED to the strip's
+     own height and those 5px stop being hittable. Give the scroller a 44px floor: the chip stays 34px
+     and centred, the hit area fills the strip, nothing overflows to clip. `.chiplist` needs none of
+     this — it wraps, never scrolls, so its `::after` is never clipped. */
+  .views{min-height:44px}
+  /* `.helptoc a` wants exactly this too, and gets it beside its own declaration below — from here it
+     would lose the cascade to the `display:inline-block` written later. */
+}
+
+/* --- the viewfinder -------------------------------------------------------------------------------
+ * A camera pointed at a bottle, held one-handed, in a workshop. So: as big as the sheet allows, dark
+ * (the picture IS the surface — a light frame around a dark video reads as a bug), and with exactly one
+ * moving thing in it.
+ *
+ * The scan line is the sole exception to «almost nothing here moves», and it earns it: it is the only
+ * signal that the camera is LOOKING rather than frozen, and a frozen preview is indistinguishable from a
+ * broken one. It rides on --accent, which is right by the token rules — this is the one interactive
+ * surface on the screen — and it stops dead under prefers-reduced-motion, where the still frame plus the
+ * «Включаем камеру…» line already say everything.
+ */
+.scanbox{position:relative;border-radius:var(--r-surface);overflow:hidden;background:#0B0C0D;
+  aspect-ratio:4/3;display:flex;align-items:center;justify-content:center}
+.scanbox video{width:100%;height:100%;object-fit:cover;display:block}
+.scanhint{position:absolute;color:#F7F8F8}
+/* The element is the TRACK the line runs down; the line itself is drawn on `::before` at its top edge.
+ * That indirection buys the one thing that matters here: the sweep is a `transform`, so it runs on the
+ * compositor and never touches layout.
+ *
+ * It used to animate `top` from 18% to 82%, which asks the browser to re-lay-out the box on every one
+ * of sixty frames a second — on the ONE screen in this product where the main thread is already
+ * carrying a camera (`getUserMedia`) and a barcode decoder. The frames it dropped were dropped
+ * precisely while someone was holding a phone at a bottle waiting for it to read.
+ *
+ * `translateY(%)` is a percentage of the ELEMENT's own height, which is why the track has to be the
+ * full sweep: translating it by its own height carries the line from the top of the track to the
+ * bottom, whatever the box turns out to be. */
+.scanline{position:absolute;left:8%;right:8%;top:18%;bottom:18%;pointer-events:none}
+.scanline::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;border-radius:2px;
+  background:var(--accent);box-shadow:0 0 12px var(--accent);opacity:.9}
+@media (prefers-reduced-motion:no-preference){
+  /* `ease-in-out`, NOT the house `--ease-out`. CSS applies a timing function to EVERY segment between
+     keyframes, not to the animation as a whole — so an ease-out on a there-and-back sweep tore away
+     from each end and crawled into the other, hanging at the top and the bottom. A scanning line has
+     to read as steady: it slows only where it turns around, because that is what turning around is. */
+  .scanline{animation:scanline 2.2s ease-in-out infinite}
+}
+@keyframes scanline{
+  0%,100%{transform:translateY(0)}
+  50%{transform:translateY(calc(100% - 2px))}
+}
+
+/* --- help: the product explaining itself ----------------------------------------------------------
+ * A READING surface, not an instrument surface — and that is the whole reason this block exists.
+ * The app is set at 14px/1.45 because its job is to be SCANNED: a table of orders, a column of slots.
+ * Prose set at scanning density is a wall, and a wall is what people close. So the help pages step up
+ * to 15.5px/1.7 and cap the line at ~34rem, where the eye can still find the next line without effort.
+ *
+ * It is all scoped under `.help`. Nothing here may leak into the CRM: the density of the orders table
+ * is a decision someone made on purpose, and a documentation stylesheet does not get to overrule it.
+ *
+ * Everything else is the language already in the file, obeyed rather than reinvented:
+ *   depth from borders, never shadows · --accent ONLY where you can click · --ok/--warn/--danger ONLY
+ *   where the page is stating a status · text on a -weak tint is always its -ink partner.
+ * No new colours, no animation. A person reads this once, standing next to a car, on a phone.
+ */
+.help{font-size:15.5px;line-height:1.7;color:var(--text-2)}
+.help h1{font-size:26px;line-height:1.25;color:var(--text);margin-bottom:.5rem}
+.help h2{font-size:19px;line-height:1.35;color:var(--text);margin:2.4rem 0 .2rem;letter-spacing:-.2px}
+.help h3{font-size:16px;color:var(--text);margin:1.6rem 0 .2rem}
+/* The measure. Long-form text is unreadable at the width of a data table, so the prose stays narrow
+   while cards, tables and examples are free to use the full column. */
+.help p,.help ul,.help ol{max-width:34rem}
+.help p{margin:.7rem 0}
+.help ul,.help ol{margin:.7rem 0;padding-left:1.1rem}
+.help li{margin:.35rem 0}
+.help li::marker{color:var(--text-3)}
+.help strong{color:var(--text);font-weight:650}
+.help a{color:var(--accent)}
+.help .card p:first-child,.help .card ul:first-child{margin-top:0}
+.help .card p:last-child,.help .card ul:last-child{margin-bottom:0}
+/* A card's title is a LABEL, not a section break: the prose h2 above carries a 2.4rem lead-in and a
+   19px size, and inheriting either inside `.card-h` inflates every card into a poster. */
+.help .card-h h2{font-size:16px;margin:0;letter-spacing:-.1px}
+/* The lede: one sentence saying who the page is for. Bigger than the body, quieter than a heading. */
+.help .lede{font-size:17px;line-height:1.55;color:var(--text-2);max-width:36rem;margin:0 0 1.4rem}
+
+/* A label quoted FROM the interface. The single most useful thing a manual can do is show the exact
+   words on the screen, so the reader matches shapes instead of translating: «нажмите Выдать машину»
+   works only if «Выдать машину» looks like the thing they are hunting for. Deliberately NOT a button:
+   it must read as a quotation of a control, not as a control you can press on this page. */
+.uiref{display:inline-block;font-size:.92em;font-weight:600;color:var(--text);
+  background:var(--surface-2);border:1px solid var(--border-strong);border-radius:6px;
+  padding:.05em .35em;white-space:nowrap}
+/* A path through the app: Заказы → карточка → Оплата. */
+.uipath{color:var(--text);font-weight:600}
+.uipath .sep{color:var(--text-3);font-weight:400;padding:0 .15em}
+
+/* Role cards on the hub, and the «what to read next» grid. auto-fit so three roles sit in a row on a
+   laptop and stack on the phone the master actually holds. */
+.helpgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(15rem,1fr));gap:.8rem;margin:1.2rem 0}
+.helpgrid .card{margin:0;display:flex;flex-direction:column}
+.helpgrid .card-b{flex:1;font-size:14.5px;line-height:1.55}
+.helpgrid .card-b p{margin:0 0 .6rem}
+/* The whole card is the target — a stretched link over a card that still shows its own borders. */
+.cardlink{position:relative}
+@media (hover:hover) and (pointer:fine){.cardlink:hover{border-color:var(--border-strong);background:var(--surface-2)}}
+.cardlink .stretch::after{content:'';position:absolute;inset:0;border-radius:var(--r-surface)}
+.cardlink .stretch{color:var(--text);text-decoration:none}
+.cardlink:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+
+/* Numbered work. A procedure is not a bulleted list: the number is load-bearing, because people say
+   «I'm stuck on step 4» out loud to each other. The rail keeps the steps visibly one sequence. */
+.steps{list-style:none;counter-reset:step;padding:0;margin:1.2rem 0;max-width:38rem}
+.steps > li{counter-increment:step;position:relative;padding:0 0 1.2rem 2.6rem;
+  border-left:1px solid var(--border);margin-left:.9rem}
+.steps > li:last-child{border-left-color:transparent;padding-bottom:0}
+.steps > li::before{content:counter(step);position:absolute;left:-.9rem;top:-.15rem;
+  width:1.75rem;height:1.75rem;border-radius:50%;
+  background:var(--surface);border:1px solid var(--border-strong);color:var(--text);
+  font-size:12.5px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.steps > li > b{display:block;color:var(--text);font-weight:600;margin-bottom:.15rem}
+.steps > li > p{margin:.25rem 0}
+.steps ul{margin:.4rem 0}
+
+/* A worked example — a real car, a real name, a real number. Hatched because it is the one block on
+   the page that is NOT the product speaking: it is a story about one Camry, and the eye should know
+   that before reading a word. Same hatch the calendar uses for «not settled yet». */
+.example{background:var(--hatch);border:1px solid var(--border);border-left:3px solid var(--border-strong);
+  border-radius:var(--r-surface);padding:.9rem 1rem;margin:1.2rem 0;font-size:14.5px;line-height:1.6}
+.example > .t{display:block;font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;
+  color:var(--text-3);margin-bottom:.4rem}
+.example p{margin:.4rem 0;max-width:100%}
+.example p:last-child{margin-bottom:0}
+
+/* Table of contents, and the «you are here» rail on every help page. */
+.helptoc{display:flex;flex-wrap:wrap;gap:.4rem;margin:0 0 1.4rem;padding:0;list-style:none}
+.helptoc a{display:inline-block;font-size:13.5px;font-weight:500;color:var(--text-2);text-decoration:none;
+  background:var(--surface);border:1px solid var(--border);border-radius:999px;padding:.3rem .7rem}
+@media (hover:hover) and (pointer:fine){.helptoc a:hover{background:var(--surface-2);color:var(--text)}}
+.helptoc a[aria-current="page"]{background:var(--text);border-color:var(--text);color:var(--bg);font-weight:600}
+
+/* The phone rules for the contents, and they live HERE rather than beside the filter bar's, which is
+   where they belong by meaning. A media query carries no extra specificity, so the same rules written
+   two hundred lines up simply lost to the `flex-wrap:wrap` and `display:inline-block` above — and lost
+   silently: the filters straightened into one line and the contents went on wrapping into four rows,
+   which is exactly what they were written to stop. Cascade beats intent. Keep them below their base. */
+@media (max-width:44em){
+  .helptoc{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;scroll-padding-inline:1.6rem;
+    /* Bleeds by the READING column's padding — 1.1rem — not the workspace's 1rem. Different container. */
+    margin-left:-1.1rem;margin-right:-1.1rem;padding-left:1.1rem;padding-right:1.1rem}
+  .helptoc::-webkit-scrollbar{display:none}
+  .helptoc > li{flex:0 0 auto}
+  .helptoc a{white-space:nowrap}
+}
+@media (pointer:coarse){
+  /* Same bargain the chips strike: a contents entry keeps its size, and grows an invisible 44px hit
+     area for the thumb. Ten of these at 44px is what ate a quarter of the manual's first screen.
+     `min-height:44px` + centring for the same reason the filter strip needs it: the contents is a
+     horizontal scroller here, so its `overflow-y` clips the entry's 44px `::after` unless the strip
+     is tall enough to hold it. */
+  .helptoc{gap:.55rem;min-height:44px;align-items:center}
+  .helptoc a{position:relative;display:inline-flex;align-items:center;justify-content:center;
+    min-height:34px}
+  .helptoc a::after{content:'';position:absolute;left:0;right:0;top:50%;height:44px;
+    transform:translateY(-50%)}
+}
+
+/* Who may do this. Sits at the top of a procedure so nobody reads four steps before learning the
+   button is not theirs. Not a status — it is a fact about the reader — so it stays neutral ink. */
+.whofor{display:inline-flex;align-items:center;gap:.4rem;font-size:12px;font-weight:600;
+  color:var(--text-2);background:var(--surface-2);border:1px solid var(--border);
+  border-radius:999px;padding:.2rem .6rem;margin-bottom:.3rem}
+
+/* The app's `.deflist` is a two-column grid, and it is right there: «Мастер — Иванов» is a label and a
+   short value. A manual's definitions are paragraphs, and a paragraph in a grid cell next to a 3-word
+   term collapses to a ravine on a phone. So inside `.help` the term sits ABOVE its explanation. */
+.help .deflist{grid-template-columns:1fr;gap:0;font-size:15px}
+.help .deflist dt{font-size:14.5px;font-weight:650;color:var(--text);margin-top:1rem}
+.help .deflist dt:first-child{margin-top:0}
+.help .deflist dd{margin:.1rem 0 0;color:var(--text-2);line-height:1.6}
+
+/* Q&A rows in «если что-то пошло не так»: the words the screen actually shows, then what to do. */
+.qa{border-top:1px solid var(--border);padding:.9rem 0}
+.qa:first-child{border-top:none;padding-top:0}
+.qa > b{display:block;color:var(--text);font-weight:600;margin-bottom:.15rem}
+.qa p{margin:.3rem 0;max-width:100%}
+
+/* Studio credit. Quiet by design: it is a signature, not a banner. */
+.madeby{margin:3rem 0 0;padding-top:1.2rem;border-top:1px solid var(--border);
+  display:flex;gap:.8rem;align-items:center;justify-content:space-between;flex-wrap:wrap;
+  font-size:13px;color:var(--text-3)}
+
+/* Ostov studio signature — canonical snippet, copied verbatim from the studio's source of truth
+   (~/.claude/skills/ostov-sign/signature.html) rather than restyled to local tokens on purpose: every
+   site the studio signs carries the identical mark, and a per-site rewrite is how that stops being
+   true. Its own greys are theme-neutral by design and read on both the light and the dark canvas. */
+.ostov-sign{display:inline-flex;align-items:center;gap:.34em;
+  font:500 13px/1 ui-sans-serif,system-ui,-apple-system,"Golos Text",Inter,Manrope,sans-serif;
+  letter-spacing:-.01em;color:#8c8c8c;text-decoration:none;text-transform:none;
+  transition:color .22s ease;-webkit-font-smoothing:antialiased;white-space:nowrap}
+.ostov-sign__o{color:#c8772f}
+.ostov-sign__arr{opacity:.55;transition:opacity .22s ease,transform .22s ease}
+@media (hover:hover) and (pointer:fine){.ostov-sign:hover{color:#c8772f}}
+@media (hover:hover) and (pointer:fine){.ostov-sign:hover .ostov-sign__arr{opacity:1;transform:translate(1px,-1px)}}
+.ostov-sign:focus-visible{outline:2px solid #c8772f;outline-offset:3px;border-radius:3px}
+
+@media (max-width:34em){
+  .help{font-size:15px}
+  .help h1{font-size:22px}
+  .steps > li{padding-left:2.3rem}
+}
+
+/* --- the drawer ------------------------------------------------------------------------------------
+ * Context WITHOUT leaving the queue. This is the one pattern taken wholesale from the reference set
+ * (GlossGenius, Attio, Rox all land on it): select a row, the record opens on the right, the list
+ * stays put and stays scrolled. The alternative — navigate to the card and come back — loses the
+ * place in a twenty-row page, and an admin works that page top to bottom.
+ *
+ * It is a URL (`?peek=<id>`), not component state, and that is load-bearing: the drawer survives a
+ * refresh, it can be linked to, and — the reason it matters here — a Server Component can render it
+ * with fresh money. A client-side drawer would have to re-fetch the total it is about to show.
+ *
+ * It carries the ONE shadow this system allows, for the reason that shadow exists: an overlay must
+ * detach from the page behind it.
+ */
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(27rem,100%);z-index:40;
+  background:var(--surface);border-left:1px solid var(--border);box-shadow:var(--shadow);
+  display:flex;flex-direction:column;overflow-y:auto}
+.dr-h{display:flex;align-items:flex-start;gap:.6rem;padding:1rem 1.1rem .8rem;border-bottom:1px solid var(--border);
+  position:sticky;top:0;background:var(--surface);z-index:1}
+.dr-h .x{margin-left:auto;flex-shrink:0}
+.dr-t{min-width:0}
+.dr-t h2{font-size:16px;font-weight:650;letter-spacing:-.2px;overflow:hidden;text-overflow:ellipsis}
+.dr-b{padding:1rem 1.1rem;display:flex;flex-direction:column;gap:1.2rem}
+.loyalty-panel details{margin-top:.65rem;border-top:1px solid var(--border);padding-top:.55rem}
+.loyalty-panel summary{cursor:pointer;font-weight:600}
+.loyalty-panel fieldset{display:grid;gap:.55rem;border:0;padding:.7rem 0 0;margin:0;min-width:0}
+.loyalty-panel fieldset .btn{justify-self:start}
+.loyalty-panel fieldset .row{align-items:center}
+/* A section label inside the drawer. Same voice as `.sheet-s`, kept separate because the drawer is
+   read at a glance and the sheet is filled in — a heading that works in a form is too loud in a
+   readout repeated six times down one panel. */
+.dr-s{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--text-3);
+  margin:0 0 .45rem}
+/* The action bar. Sticky, because the drawer is a place you DO something from — and on a laptop the
+   timeline pushes the buttons under the fold exactly when the order is interesting enough to have
+   one. */
+.dr-f{margin-top:auto;position:sticky;bottom:0;display:flex;gap:.5rem;flex-wrap:wrap;
+  padding:.8rem 1.1rem;border-top:1px solid var(--border);background:var(--surface)}
+@media (max-width:44em){
+  /* On a phone a 27rem panel IS the screen, so stop pretending it is a panel: full-bleed sheet. */
+  .drawer{width:100%;border-left:none}
+}
+
+/* Properties — the record's facts, label left, value right. Attio's record rail, and the reason it is
+   a two-column grid rather than a stack of cards is density: eleven facts in the height of two cards. */
+.props{display:grid;grid-template-columns:7.5rem minmax(0,1fr);gap:.4rem .8rem;font-size:13.5px;margin:0}
+.props dt{color:var(--text-3);font-size:12.5px}
+.props dd{margin:0;min-width:0;overflow-wrap:anywhere}
+.props dd.num{font-variant-numeric:tabular-nums}
+/* The one number in the panel that decides something — the outstanding balance, the total. It does not
+   get to be the same weight as the phone number above it. */
+.props dd.strong{font-weight:650;color:var(--text)}
+
+/* Relation chips. A CRM's records point at each other, and a pointer that is plain text is a dead end:
+   the admin reads «Toyota Camry», wants this car's history, and has nowhere to click. So a related
+   record is a chip, and a chip is a link — which is exactly what --accent is for. Neutral at rest
+   (twenty blue chips down a drawer would out-shout the status), interactive on hover and focus. */
+.chipr{display:inline-flex;align-items:center;gap:.35rem;max-width:100%;
+  font-size:12.5px;font-weight:500;color:var(--text);text-decoration:none;
+  background:var(--surface-2);border:1px solid var(--border);border-radius:99px;padding:.15rem .55rem}
+.chipr > span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (hover:hover) and (pointer:fine){a.chipr:hover{border-color:var(--accent);color:var(--accent-ink);background:var(--accent-weak)}}
+a.chipr:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+/* The mark before the name: what KIND of record this is. Monochrome and tiny — an icon set in colour
+   would be one more palette competing with the statuses. */
+.chipr .k{font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text-3)}
+.chips{display:flex;gap:.35rem;flex-wrap:wrap}
+
+/* --- the timeline ----------------------------------------------------------------------------------
+ * What happened to this car, in the order it happened. Every entry is a REAL event the API already
+ * records — created, paid, act signed, delivered. Nothing here is synthesised to make the panel look
+ * fuller: an invented «клиент просмотрел смету» would be a lie told by the interface, and this
+ * project has a law about quiet lies.
+ *
+ * The rail is a plain 1px border, and the node sits on it. No dots-and-gradients: the timeline is
+ * read, not admired.
+ */
+.tl{list-style:none;margin:0;padding:0}
+.tl > li{position:relative;padding:0 0 .9rem 1.3rem;border-left:1px solid var(--border);margin-left:.25rem}
+.tl > li:last-child{border-left-color:transparent;padding-bottom:0}
+.tl > li::before{content:'';position:absolute;left:-4.5px;top:.35rem;width:8px;height:8px;border-radius:50%;
+  background:var(--surface);box-shadow:0 0 0 1.5px var(--border-strong)}
+/* The event that is the point of the whole record — the car left, the money landed. Ink, so the eye
+   finds the end of the story without reading it. */
+.tl > li.mark::before{background:var(--text);box-shadow:0 0 0 1.5px var(--text)}
+.tl b{display:block;font-size:13.5px;font-weight:600;color:var(--text)}
+.tl time{font-size:12px;color:var(--text-3);font-variant-numeric:tabular-nums}
+.tl .det{font-size:13px;color:var(--text-2)}
+
+/* --- the work centre -------------------------------------------------------------------------------
+ * /today. Not a dashboard: a dashboard tells the owner how the month went, and this tells whoever is
+ * standing in the studio what to do in the next hour. So there are no KPI tiles at the top — the
+ * screen opens straight into the queues, and each queue is a REAL query against the API, not a slice
+ * of a number.
+ *
+ * A queue that is empty does not render an empty box. A row of six boxes, four of them saying «нет
+ * данных», is how an operations screen becomes wallpaper: the eye learns the layout is constant and
+ * stops reading it. Here the SHAPE of the screen is the information — if only two sections are on it,
+ * there are only two things to do.
+ */
+.tsec{margin:0 0 1.6rem}
+.tsec-h{display:flex;align-items:baseline;gap:.55rem;margin:0 0 .55rem}
+.tsec-h h2{font-size:14px;font-weight:650;letter-spacing:-.1px}
+/* How many, and — the part that makes it a queue rather than a list — why it is urgent, in words. */
+.tsec-h .n{font-size:12.5px;font-weight:700;color:var(--text-3);font-variant-numeric:tabular-nums}
+.tsec-h .why{font-size:12.5px;color:var(--text-3);margin-left:auto;text-align:right}
+/* The colour of a section is the colour of the thing it is about, and it lives on the LEFT RULE of the
+   card, not in a fill. A tinted card behind ten rows tints the status pills inside it too, and the
+   pills are what the admin is reading. */
+.tsec .olist{border-left-width:3px}
+.tsec.warn .olist{border-left-color:var(--warn)}
+.tsec.danger .olist{border-left-color:var(--danger)}
+.tsec.ok .olist{border-left-color:var(--ok)}
+
+/* The day is clear. Not an error, not an empty box with a shrug — a plain statement, because a studio
+   with nothing overdue is a studio that is working. */
+.allclear{display:flex;align-items:center;gap:.7rem;padding:1.6rem 1.2rem;
+  background:var(--surface);border:1px solid var(--border);border-radius:var(--r-surface)}
+.allclear b{display:block;font-size:14px}
+.allclear p{margin:.15rem 0 0;color:var(--text-2);font-size:13.5px}
+
+/* What this screen CANNOT tell you. It is here on purpose and it is not an apology: an operations
+   screen that silently omits «пропущенные звонки» teaches the admin that the screen is complete, and
+   the first thing it hides is the first thing they stop checking. The studio has no call log and no
+   task list in the system — so the screen says so, once, quietly, at the bottom. */
+.gap{margin:2.4rem 0 0;padding-top:1rem;border-top:1px solid var(--border);
+  font-size:12.5px;color:var(--text-3);max-width:44rem}
+
+/* --- clients ---------------------------------------------------------------------------------------
+ * Same ledger as the orders list, different columns. A client is worth opening for exactly two
+ * reasons — which cars are theirs, and what they have been through here — so those are the columns.
+ */
+.clist{--cgrid:minmax(0,1.4fr) 9.5rem minmax(0,1.7fr) minmax(5rem,auto)}
+.crow{display:grid;gap:.5rem 1rem;align-items:center;grid-template-columns:var(--cgrid);position:relative;
+  padding:.6rem 1rem;border-bottom:1px solid var(--border);color:var(--text)}
+.crow:last-child{border-bottom:none}
+@media (hover:hover) and (pointer:fine){.crow:hover{background:var(--surface-2)}}
+.crow.on{background:var(--surface-2);box-shadow:inset 3px 0 0 var(--accent)}
+.crow:has(:focus-visible){outline:2px solid var(--accent);outline-offset:-2px}
+.chead{display:grid;gap:.5rem 1rem;grid-template-columns:var(--cgrid);padding:.5rem 1rem;
+  background:var(--surface-2);border-bottom:1px solid var(--border);
+  font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);white-space:nowrap}
+.chead .r{text-align:right}
+@media (max-width:44em){
+  .chead{display:none}
+  .crow{grid-template-columns:minmax(0,1fr) auto}
+  .crow > .ocol:nth-child(3){grid-area:2 / 1 / 3 / 3}
+}
+
+/* The search box above a ledger. It is the first thing an admin uses on a client list — they have a
+   name or a phone, never a scroll position — so it is not hidden behind a filter menu. */
+.search{max-width:22rem}
+
+/* --- invoices --------------------------------------------------------------------------------------
+ * Same ledger frame as orders/clients, its own six columns: what the document IS (number, company),
+ * WHEN it covers (period), and what it is worth (status, payment state, total — money last, right-
+ * aligned, matching `.ototal`/`.svprice` everywhere else in this file).
+ */
+.ilist{--igrid:6.5rem minmax(0,1.5fr) minmax(0,1.3fr) 7.5rem minmax(8rem,auto) minmax(7rem,auto)}
+.ihead{display:grid;gap:.5rem 1rem;grid-template-columns:var(--igrid);padding:.5rem 1rem;
+  background:var(--surface-2);border-bottom:1px solid var(--border);
+  font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);white-space:nowrap}
+.ihead .r{text-align:right}
+.irow{display:grid;gap:.5rem 1rem;align-items:center;grid-template-columns:var(--igrid);position:relative;
+  padding:.6rem 1rem;border-bottom:1px solid var(--border);color:var(--text)}
+.irow:last-child{border-bottom:none}
+.itotal{text-align:right;font-weight:650;white-space:nowrap}
+/* «Оплата»: a remaining balance and, under it, what was already paid — two lines so a partial payment
+   reads as one, not as two disconnected numbers stacked by accident. */
+.ipay div{white-space:nowrap}
+.ipay div + div{margin-top:.1rem}
+@media (max-width:44em){
+  .ihead{display:none}
+  .irow{grid-template-columns:minmax(0,1fr) auto;padding:.9rem 1rem}
+  /* Same technique as `.orow`: WHO first (the company), the state next to it, then the facts a line at
+     a time — number+period, payment+total — because a card is read top to bottom, not column by column. */
+  .irow > .icol:nth-child(2){grid-area:1 / 1}
+  .irow > .icol:nth-child(4){grid-area:1 / 2;justify-self:end}
+  .irow > .icol:nth-child(1){grid-area:2 / 1}
+  .irow > .icol:nth-child(3){grid-area:2 / 2;justify-self:end}
+  .irow > .icol:nth-child(5){grid-area:3 / 1}
+  .irow > .icol:nth-child(6){grid-area:3 / 2;justify-self:end}
+  .itotal{text-align:right}
+}
+
+/* --- record layout ---------------------------------------------------------------------------------
+ * The order card, restructured: the WORK on the left, the FACTS on the right. It used to be one
+ * column of six stacked cards, which meant the master's name, the status and the balance — the three
+ * things anyone opens this screen to check — were 800px apart and below the fold.
+ */
+.rec{display:grid;grid-template-columns:minmax(0,1fr) 20rem;gap:1.2rem;align-items:start}
+.rec-rail{position:sticky;top:1.4rem;display:flex;flex-direction:column;gap:1rem}
+.rec-rail .card{margin:0}
+.rec-main > .card:first-child{margin-top:0}
+@media (max-width:66em){
+  .rec{grid-template-columns:minmax(0,1fr)}
+  .rec-rail{position:static}
+}
+/* The identity block: the plate, the car, the client — the answer to «which car is this» before any
+   number on the screen. */
+.rechead{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;margin:.35rem 0 .1rem}
+
+/* --- the price list ---------------------------------------------------------------------------------
+ * One row per service, one column per vehicle class. The five price columns ARE the screen: a studio
+ * does not ask «what does polishing cost», it asks «what does it cost on an X5».
+ *
+ * An empty cell is not a blank to tidy up later — the API refuses an order for a car whose class has no
+ * price, so a hole here is a car turned away at the gate. It says «нет цены» in warn rather than showing
+ * nothing, because nothing is exactly what an admin reads as «probably fine».
+ */
+.svclist{--svgrid:minmax(0,2fr) repeat(5,minmax(5rem,.8fr)) minmax(9rem,auto)}
+.svhead{display:grid;gap:.5rem 1rem;grid-template-columns:var(--svgrid);padding:.5rem 1rem;
+  background:var(--surface-2);border-bottom:1px solid var(--border);
+  font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--text-3);white-space:nowrap}
+.svhead .r{text-align:right}
+.svrow{display:grid;gap:.5rem 1rem;align-items:start;grid-template-columns:var(--svgrid);
+  padding:.7rem 1rem;border-bottom:1px solid var(--border)}
+.svrow:last-child{border-bottom:none}
+@media (hover:hover) and (pointer:fine){.svrow:hover{background:var(--surface-2)}}
+/* An archived service is history, not an error: it is quiet, not struck through. It still has to be
+   readable — someone is looking at it precisely because they may bring it back. */
+.svrow.off{background:var(--surface-2)}
+.svrow.off .oname{color:var(--text-2)}
+.svprice{text-align:right;font-weight:600;white-space:nowrap}
+/* The one-cell stand-in for the five class prices on an open-price service: same column, no
+   `data-class`, so it never picks up the «класс — » label the per-class cells print on mobile. */
+.svprice-open{grid-column:span 5}
+.svact{display:flex;gap:.4rem;justify-content:flex-end;flex-wrap:wrap}
+
+/* Wider than the app's usual 60em stack point, and deliberately so: with FIVE price columns the name
+   column is what gets squeezed, and a price list whose rows all read «Химчист…» is not a price list.
+   Measured — at 1050px two different services were indistinguishable. So the row becomes a card
+   earlier: the name, then the prices as a wrapping strip of «класс — цена» pairs, which is how they
+   are read aloud anyway. */
+@media (max-width:72em){
+  .svhead{display:none}
+  .svrow{grid-template-columns:minmax(0,1fr)}
+  .svprice{text-align:left;font-weight:500}
+  /* Guarded on the attribute, not just on its value: the open-price cell carries no `data-class`, and an
+     unguarded rule still printed the bare separator — «— от 40 000 ₽», a dash pointing at nothing. */
+  .svprice[data-class]::before{content:attr(data-class) ' — ';color:var(--text-3);font-weight:400;font-size:12.5px}
+  .svprice-open{grid-column:auto}
+  .svact{justify-content:flex-start;margin-top:.4rem}
+}
+
+/* --- printable invoice (Task 9) ---------------------------------------------------------------------
+ * The one page in this app meant to leave it — Славик hands it, on paper, to another company's
+ * accountant. On screen it previews at roughly A4 width so what he sees is what the browser's own
+ * «Печать» dialog lays onto the sheet; `@media print` then strips everything that is not the document:
+ * the app rail, the back link, the print button (`.noprint`, a general-purpose hide-on-paper utility,
+ * not scoped to this page alone), and `.iprint-doc`'s own preview border, which exists only to read as
+ * "a sheet of paper" on screen and would print as a stray box otherwise. No new colours, no animation —
+ * same rule as everywhere else in this file.
+ *
+ * Hiding the rail needs `:has()` — `.appside` is `.iprint`'s SIBLING inside `.shell`, not its
+ * ancestor, and this route still renders inside the same root `AppShell` every other page does
+ * (`layout.tsx` wraps everything), so CSS has no parent selector otherwise. `:has()` already ships in
+ * this file (`.orow:has(:focus-visible)`, `.crow:has(:focus-visible)`) — a narrower form, `:has()`
+ * qualifying an element by its OWN descendant, not this file's `body:has(.iprint) …` shape (`:has()`
+ * qualifying one element to reach a DIFFERENT one, its sibling) — but the same browser feature, so no
+ * new support floor is being assumed.
+ */
+.iprint-bar{display:flex;justify-content:space-between;align-items:center;gap:.6rem;margin-bottom:1rem}
+.iprint-doc{max-width:190mm;margin:0 auto;background:var(--surface);border:1px solid var(--border);
+  border-radius:var(--r-surface);padding:1.4rem}
+.iprint-head{margin-bottom:1rem}
+.iprint-head h1{font-size:19px}
+.iprint-parties{display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin-bottom:1rem}
+.iprint-parties .card{margin:0}
+.iprint-novat{margin-top:1rem;font-weight:600}
+/* «Место подписи/печати» — a signature line (a border-bottom rule, not a real `<input>`; this is
+   paper) next to the director's name, and «М.П.» (место печати — the seal) beside it with room to
+   stamp. `align-items:flex-end` keeps the label, the line and «М.П.» sitting on the same baseline a
+   handwritten signature would use. */
+.iprint-sign{display:flex;justify-content:space-between;align-items:flex-end;gap:1.5rem;margin-top:2.4rem}
+.iprint-sign-row{display:flex;align-items:flex-end;gap:.6rem;flex:1;min-width:0}
+.iprint-sign-line{flex:1;min-width:5rem;border-bottom:1px solid var(--border-strong);height:1.2rem}
+/* Документ заказа — товарный чек и акт выполненных работ. У́же счёта: макет рассчитан на A5, на A4
+   ляжет с большими полями, и это нормально для бумажки, которую клиент уносит в кармане. */
+.docprint-doc{max-width:128mm;margin:0 auto;background:var(--surface);border:1px solid var(--border);
+  border-radius:12px;padding:1.4rem}
+.docprint-head{margin-bottom:1rem}
+.docprint-head h1{font-size:18px}
+.docprint-tabs{display:flex;gap:.4rem;margin-bottom:1rem}
+.docprint-note{margin-top:1.6rem;font-size:13px}
+@media (max-width:44em){.iprint-parties{grid-template-columns:1fr}}
+
+
+/* --- склад «полка» ---------------------------------------------------------------------------------
+ * The shelf list, the item sheet and «Купить». Existing tokens only: state pills are STATUS (ok/warn/
+ * danger), «Заказано» is neutral, the selected state is a control (`.btn.sel`, accent).
+ * `minmax(0,1fr)` and `min-width:0` are load-bearing: without them a long name props the row open
+ * past the right edge of a phone — which is exactly how the mockup broke. */
+.shelf-group{margin:0 0 1.2rem}
+.shelf-h{font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--text-3);margin:0 0 .5rem}
+.shelf-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:minmax(0,1fr);gap:.5rem;max-width:44rem}
+.shelf-list > li{min-width:0}
+.shelf-row{display:flex;gap:.7rem;align-items:center;width:100%;min-width:0;background:var(--surface);
+  border:1px solid var(--border);border-radius:var(--r-control);padding:.5rem .6rem;text-align:left;font:inherit;color:var(--text)}
+button.shelf-row{cursor:pointer}
+@media (hover:hover) and (pointer:fine){button.shelf-row:hover{background:var(--surface-2)}}
+.shelf-row.static{flex-wrap:wrap}
+.shelf-thumb{width:44px;height:44px;border-radius:var(--r-surface);background:var(--surface-2);border:1px solid var(--border);
+  flex:none;object-fit:cover;display:block}
+.shelf-name{flex:1 1 0;min-width:0;display:flex;flex-direction:column}
+.shelf-name b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.shelf-name small{color:var(--text-3);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.shelf-name small.shelf-stock{color:var(--text-2)}
+.shelf-count{border:0;padding:0;margin:0;min-width:0;display:flex;flex-direction:column;gap:.4rem}
+.shelf-count legend{padding:0;margin:0 0 .3rem;font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--text-3)}
+.shelf-count label{margin:0}
+.shelf-row > .pill{flex:none;white-space:nowrap}
+.shelf-actions{flex:1 0 100%;display:flex;flex-wrap:wrap;gap:.5rem;min-width:0}
+.shelf-actions > .btn{flex:1 1 8rem;min-width:0}
+.shelf-note{flex:1 0 100%;margin:0}
+.pill.sh-enough{background:var(--ok-weak);color:var(--ok-ink)}
+.pill.sh-low{background:var(--warn-weak);color:var(--warn-ink)}
+.pill.sh-out{background:var(--danger-weak);color:var(--danger-ink)}
+.pill.sh-ordered{background:var(--surface-2);color:var(--text-2);box-shadow:inset 0 0 0 1px var(--border-strong)}
+.shelf-title{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+.shelf-sheet{gap:.7rem}
+.shelf-sheet > *{min-width:0}
+.shelf-sheet .banner{margin:0}
+.shelf-photo{display:block;width:100%;max-height:18rem;object-fit:contain;border-radius:var(--r-control);background:var(--surface-2)}
+.shelf-photo.empty{height:6rem;border:1px solid var(--border)}
+.shelf-seg{display:flex;gap:.4rem;min-width:0}
+.shelf-seg > .btn{flex:1 1 0;min-width:0;padding-left:.3rem;padding-right:.3rem}
+.shelf-shelves{display:flex;flex-wrap:wrap;gap:.4rem;margin:.3rem 0}
+.shelf-shelves > .btn{flex:0 0 auto;min-width:2.8rem}
+
+@media print{
+  .noprint{display:none!important}
+  /* `.docprint` — общий класс ЛЮБОЙ печатной страницы (счёт, документы заказа, дальше акт приёмки).
+     Правила ниже были прибиты к `.iprint`, и вторая печатная страница означала бы вторую копию тех
+     же четырёх строк — ровно так две бумаги и начинают печататься по-разному. */
+  body:has(.docprint) .shell{display:block}
+  body:has(.docprint) .appside{display:none}
+  /* ОДИН элемент, а не потомок: у печатных страниц классы висят вместе — `<main class="work
+     docprint">`. Прежнее `.iprint .work` не совпадало ни разу за всю свою жизнь (поймано Codex на
+     третьем круге), и экранные отступы уезжали на бумагу, съедая поле. */
+  .docprint.work{padding:0;max-width:none}
+  .iprint-doc{border:none;border-radius:0;padding:0;max-width:none;margin:0}
+  /* Документу заказа снимаем только экранную «рамку листа». Ширину НЕ сбрасываем: 128 мм — это и есть
+     задуманный узкий бланк, который одинаково ложится и на A5, и на A4. Общий сброс `max-width:none`
+     растягивал бы таблицу во весь лист A4 (поймано Codex). */
+  .docprint-doc{border:none;border-radius:0;padding:0}
+  /* GLOBAL, not scoped to `.iprint` — `@page` cannot be targeted by a class the way the rules above
+     are, because a page-margin box is not a DOM node. Счёт — документ для бухгалтерии, он A4 и точка;
+     `invoices.spec.ts` проверяет это по `/MediaBox` готового PDF. */
+  @page{size:A4;margin:14mm}
+
+  .docprint-doc{page:doc}
+  @page doc{size:auto;margin:10mm}
+}
+
+/* Выходной мастера из шапки календаря (23.11). Имя — кнопка, но выглядит как подпись: шапка колонки не
+   должна превратиться в ряд кнопок, а курсор и подчёркивание при наведении говорят, что нажать можно. */
+.calhead-btn{all:unset;cursor:pointer;font:inherit;font-weight:inherit;color:inherit;border-radius:4px}
+@media (hover:hover) and (pointer:fine){.calhead-btn:hover{text-decoration:underline}}
+.calhead-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+/* Отсутствующий мастер с записями: колонка остаётся (карточки не пропадают), но приглушена. */
+.calposth.away{color:var(--text-3)}
+.calcol.away{background:var(--surface-2)}
+.sheet.sheet-narrow{max-width:24rem}
+.master-head-actions{display:flex;flex-direction:column;gap:.5rem}
+
+/* /zapis (24.11): запись, сделанная клиентом с Яндекс Карт. Подпись, не статус — поэтому без цвета статуса. */
+.calbk-online{font-weight:400;color:var(--text-3)}

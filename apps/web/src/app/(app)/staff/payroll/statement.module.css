@@ -1,0 +1,71 @@
+.period {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: .65rem;
+  margin-block: 1rem 1.5rem;
+}
+
+.scroller {
+  overflow-x: auto;
+  max-width: 100%;
+  border: 1px solid var(--border);
+  border-radius: var(--r-surface);
+  background: var(--surface);
+}
+
+.sheet th {
+  white-space: nowrap;
+}
+
+.sheet th, .sheet td {
+  padding: .6rem .75rem;
+}
+
+.sheet th:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--surface);
+}
+
+.sheet tbody th {
+  text-transform: none;
+  letter-spacing: normal;
+  font: inherit;
+  white-space: normal;
+  min-width: 9rem;
+  max-width: 14rem;
+  overflow-wrap: anywhere;
+  color: var(--text);
+}
+
+.note {
+  display: block;
+  font-size: .78rem;
+  font-weight: normal;
+  color: var(--text-2);
+  white-space: normal;
+}
+
+.reviews { margin-bottom: 1rem; }
+.review { border-top: 1px solid var(--border); padding-block: .8rem; }
+.review h3 { margin: 0; }
+.orders { padding-inline-start: 1.25rem; overflow-wrap: anywhere; }
+.orders li + li { margin-top: .6rem; }
+.controls, .choice {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: .5rem;
+}
+.controls > p, .controls > small { flex-basis: 100%; margin: 0; }
+.controls > details[open] { flex-basis: 100%; }
+.choice { margin-block: .6rem; }
+.choice label { display: flex; align-items: baseline; gap: .5rem; margin-block: .4rem; }
